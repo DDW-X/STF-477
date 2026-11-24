@@ -1,0 +1,6 @@
+{
+  "name": "STF-477 V11 TITAN — Modular Twin-Spool Turbofan Digital Twin",
+  "description": "High-bypass twin-spool GE90-class turbofan propulsion simulator with 10-station compressible Brayton physics, continuous combustor-to-turbine volumetric fire, live pressurized fuel injection, 8-layer Web Audio acoustics, 28-shot IMAX director, and WebCodecs 8K/144fps mastering.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

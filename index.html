@@ -1,0 +1,496 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>STF-477 / GE90-Class High-Bypass Twin-Spool Turbofan — V11 TITAN Modular</title>
+    <meta name="description" content="Modular 3D twin-spool high-bypass turbofan digital twin with 10-station Brayton thermodynamics, continuous core-to-exhaust volumetric combustion, pressurized fuel atomization, and Boeing 787 EICAS telemetry." />
+    <meta property="og:title" content="STF-477 V11 TITAN — Modular Twin-Spool Turbofan Digital Twin" />
+    <meta property="og:description" content="High-bypass twin-spool turbofan simulation with continuous combustor-to-turbine volumetric fire, pressurized fuel injection, and 8-layer Web Audio acoustics." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  </head>
+  <body>
+    <div id="canvas-container" data-testid="webgl-viewport"></div>
+    <div id="cinema-fade-overlay"></div>
+
+    <!-- 2.39:1 Anamorphic Cinema Bars & Architectural Lower-Third -->
+    <div class="cinema-bar top"></div>
+    <div class="cinema-bar bottom"></div>
+    <div id="cinema-lower-third" class="cinema-lower-third">
+      <div id="cinema-kicker" class="cinema-kicker">SHOT 01 / 28 // ACT I</div>
+      <div class="cinema-rule"></div>
+      <div id="cinema-title" class="cinema-title">ECLIPSE PROLOGUE</div>
+      <div id="cinema-sub" class="cinema-sub">20 DEG MACRO // F/2.0 SHALLOW DOF // CARBON SCIMITAR FAN</div>
+    </div>
+    <div id="cinema-progress-wrap" class="cinema-progress-wrap"><div id="cinema-progress-fill" class="cinema-progress-fill"></div></div>
+    <button id="btn-cinema-exit" class="cinema-exit-pill" type="button">
+      <span id="cinema-pill-dot" class="rec-dot" style="display:none;"></span>
+      <span id="cinema-pill-text">IMAX FILM (105s) // EXIT</span>
+    </button>
+
+    <!-- FLIR Thermal IR HUD -->
+    <div id="flir-hud">
+      <div class="flir-header">FLIR THERMAL IR // IRONBOW // EMISSIVITY 0.92 // LWIR 8-14 UM</div>
+      <div class="flir-reticle"></div>
+      <div id="flir-spot-readout" class="flir-spot-readout">SPOT: 15 C</div>
+      <div class="flir-scale">
+        <div class="flir-bar"></div>
+        <div class="flir-ticks"><span>1450C</span><span>950C</span><span>580C</span><span>180C</span><span>20C</span><span>-10C</span></div>
+      </div>
+    </div>
+
+    <!-- 3-Port Borescope Endoscope HUD -->
+    <div id="borescope-hud">
+      <div class="bs-ring"></div>
+      <div id="bs-telemetry" class="bs-telemetry">BORESCOPE // PORT: HPC STAGE 6 // LED RING: 100%</div>
+    </div>
+    <div id="bs-port-bar" class="bs-port-bar panel">
+      <button class="pill sage active" data-bs="hpc" type="button">PORT 1: HPC STG 6</button>
+      <button class="pill sage" data-bs="combustor" type="button">PORT 2: COMBUSTOR</button>
+      <button class="pill sage" data-bs="hpt" type="button">PORT 3: HPT NGV 1</button>
+      <button id="btn-bs-exit" class="pill danger" type="button">EXIT [B]</button>
+    </div>
+
+    <!-- Hover CAD Inspector Tooltip -->
+    <div id="cad-tooltip">
+      <div id="ct-name" class="ct-name">COMPONENT</div>
+      <div class="ct-row"><span>ALLOY</span><strong id="ct-alloy">--</strong></div>
+      <div class="ct-row"><span>LIVE TEMP</span><strong id="ct-temp">--</strong></div>
+      <div class="ct-row"><span>PRESSURE</span><strong id="ct-press">--</strong></div>
+      <div class="ct-row"><span>KINEMATICS</span><strong id="ct-rpm">--</strong></div>
+    </div>
+
+    <!-- WebCodecs 8K/144fps Export Studio Modal -->
+    <div id="export-modal-backdrop" class="modal-backdrop">
+      <div class="export-modal" role="dialog" aria-label="WebCodecs Export Studio">
+        <div class="modal-head">
+          <div class="modal-title">WEBCODECS HARDWARE MASTER EXPORT STUDIO (1080P-8K / 24-144 FPS)</div>
+          <span id="gpu-limit-badge" class="gpu-badge">GPU MAX: 8192PX</span>
+        </div>
+        <div class="export-row">
+          <div class="export-label"><span>RESOLUTION PRESET</span><span id="exp-res-readout" style="color:#edf0f4;">3840 x 2160</span></div>
+          <div class="export-grid">
+            <button class="exp-opt" data-res="1920x1080" type="button">1080p<br/>FHD</button>
+            <button class="exp-opt" data-res="2560x1440" type="button">1440p<br/>QHD</button>
+            <button class="exp-opt active" data-res="3840x2160" type="button">4K<br/>UHD</button>
+            <button class="exp-opt" data-res="6144x3160" type="button">6K<br/>IMAX</button>
+            <button class="exp-opt" data-res="7680x4320" type="button">8K<br/>UHD</button>
+          </div>
+        </div>
+        <div class="export-row">
+          <div class="export-label"><span>FRAMERATE (EXACT 1/FPS TIMESTEP)</span><span id="exp-fps-readout" style="color:#edf0f4;">60 FPS</span></div>
+          <div class="export-grid">
+            <button class="exp-opt" data-fps="24" type="button">24 fps<br/>70mm</button>
+            <button class="exp-opt" data-fps="30" type="button">30 fps</button>
+            <button class="exp-opt active" data-fps="60" type="button">60 fps</button>
+            <button class="exp-opt" data-fps="120" type="button">120 fps</button>
+            <button class="exp-opt" data-fps="144" type="button">144 fps</button>
+          </div>
+        </div>
+        <div class="export-row">
+          <div class="export-label"><span>CONTAINER AND BITRATE</span><span id="exp-bit-readout" style="color:#a3abb8;">60 MBPS</span></div>
+          <div class="export-grid-2" style="margin-bottom:4px;">
+            <button class="exp-opt active" data-fmt="mp4" type="button">MP4 (H.264 / AV1 &lt;= 4K)</button>
+            <button class="exp-opt" data-fmt="webm" type="button">WEBM (VP9 / AV1 UP TO 8K/144)</button>
+          </div>
+          <div class="export-grid-3">
+            <button class="exp-opt" data-mbps="30" type="button">30 MBPS</button>
+            <button class="exp-opt active" data-mbps="60" type="button">60 MBPS</button>
+            <button class="exp-opt" data-mbps="120" type="button">120 MBPS</button>
+          </div>
+        </div>
+        <div class="export-row">
+          <div class="export-label"><span>SEQUENCE SELECTION</span></div>
+          <div class="export-grid-3">
+            <button class="exp-opt active" data-clip="full105" type="button">FULL 105s (28 SHOTS)</button>
+            <button class="exp-opt" data-clip="highlight16" type="button">16s IGNITION + MACH</button>
+            <button class="exp-opt" data-clip="verify5" type="button">5s QUICK VERIFY</button>
+          </div>
+        </div>
+        <label class="exp-check-row">
+          <span>Burn-In 2.39:1 Letterbox Bars, Architectural Titles &amp; EICAS Bar</span>
+          <input id="chk-burnin" type="checkbox" checked />
+        </label>
+        <div class="exp-codec-box">
+          <div><span style="color:#6c7482;">VERIFIED HARDWARE CODEC:</span> <strong id="exp-codec-verified" style="color:#8ad6b1;">Probing WebCodecs...</strong></div>
+          <div id="exp-codec-note" style="color:#8c95a4;font-size:8.6px;">Deterministic 1/FPS WebCodecs rendering with VRAM-safe &gt;2560px path.</div>
+        </div>
+        <div class="exp-actions-stack">
+          <button id="btn-export-webcodecs" class="btn-primary" type="button">RENDER EXACT MASTER VIDEO (WEBCODECS)</button>
+          <div class="exp-actions-row">
+            <button id="btn-export-png" class="btn-secondary" type="button">SAVE 4K/8K PNG</button>
+            <button id="btn-export-realtime" class="btn-secondary" type="button">LIVE REAL-TIME + 8-LAYER AUDIO</button>
+            <button id="btn-export-close" class="btn-secondary" type="button" style="flex:0 0 auto;">CLOSE</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- WebCodecs Live Progress Monitor -->
+    <div id="export-progress-hud">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <span style="color:#edf0f4;font-weight:700;font-size:9.8px;">WEBCODECS HARDWARE MASTER ENCODER</span>
+        <span id="exp-prog-res" style="color:#a3abb8;font-size:9.5px;">3840x2160 @ 60FPS</span>
+      </div>
+      <canvas id="exp-preview-canvas" width="320" height="180"></canvas>
+      <div id="exp-prog-frame" style="font-size:10.5px;font-weight:700;">Encoding Frame 0 / 6300</div>
+      <div class="exp-bar-bg"><div id="exp-prog-bar" class="exp-bar-fill"></div></div>
+      <div class="exp-stats-grid">
+        <span id="exp-prog-codec">Codec: --</span>
+        <span id="exp-prog-mb">Encoded: 0.00 MB</span>
+        <span id="exp-prog-speed">Speed: 0.0 fps</span>
+        <span id="exp-prog-eta">ETA: --</span>
+      </div>
+      <div style="display:flex;justify-content:flex-end;">
+        <button id="btn-export-cancel" class="btn-secondary" type="button" style="flex:0 0 auto;">CANCEL &amp; SAVE PARTIAL</button>
+      </div>
+    </div>
+
+    <div id="toast" class="toast panel" role="status" aria-live="polite"></div>
+
+    <!-- 1. TOP COMMAND BAR (42px) -->
+    <header class="cmd-bar">
+      <div class="cmd-left">
+        <div class="emblem-wrap">
+          <svg class="emblem-svg" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+            <circle cx="14" cy="14" r="11.5" stroke="#a3abb8" stroke-width="1.25"/>
+            <circle cx="14" cy="14" r="3" stroke="#edf0f4" stroke-width="1.25"/>
+            <path d="M14 2.8 C16.6 7, 16.6 10, 14 11 M25.2 14 C21 16.6, 18 16.6, 17 14 M14 25.2 C11.4 21, 11.4 18, 14 17 M2.8 14 C7 11.4, 10 11.4, 11 14" stroke="#edf0f4" stroke-width="1.25" stroke-linecap="round"/>
+          </svg>
+          <div id="status-dot" class="status-led hot"></div>
+          <div class="brand-code">STF-477 <span>// V11 TITAN MODULAR</span></div>
+        </div>
+        <div id="eicas-annun" class="eicas-annun">NORMAL</div>
+      </div>
+
+      <div class="cmd-right">
+        <button id="btn-directors-cut" class="cmd-btn hero-film" type="button" title="Play 105-Second 28-Shot IMAX Film (C)">
+          <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><polygon points="4,2.5 13,8 4,13.5"/></svg>
+          <span id="btn-film-txt">PLAY FILM (105s)</span>
+        </button>
+        <button id="btn-open-export" class="cmd-btn" type="button" title="WebCodecs 8K/144 Export Studio">
+          <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3.5" width="9" height="9" rx="1"/><polygon points="11,6.5 14.5,4.5 14.5,11.5 11,9.5"/></svg>
+          <span>EXPORT 8K/144</span>
+        </button>
+        <div class="cmd-audio">
+          <button id="btn-audio" type="button" title="Toggle 8-Layer Spatialized Acoustics + Live FFT" aria-label="Toggle Engine Audio">
+            <svg id="audio-svg" class="ico" viewBox="0 0 16 16" aria-hidden="true"><polygon points="2,6 5.5,6 9.5,3 9.5,13 5.5,10 2,10"/><line x1="12" y1="6" x2="14.5" y2="10"/><line x1="14.5" y1="6" x2="12" y2="10"/></svg>
+            <span id="audio-label">OFF</span>
+          </button>
+          <input id="vol-slider" type="range" min="0" max="100" value="75" step="1" aria-label="Master Volume" title="Master Volume" />
+        </div>
+        <button id="btn-reset-cam" class="cmd-btn" type="button" title="Auto-Fit Full Engine (R)">
+          <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="4.5"/><line x1="8" y1="1.5" x2="8" y2="4"/><line x1="8" y1="12" x2="8" y2="14.5"/><line x1="1.5" y1="8" x2="4" y2="8"/><line x1="12" y1="8" x2="14.5" y2="8"/></svg>
+          <span>FIT</span>
+        </button>
+        <button id="btn-toggle-hud" class="cmd-btn active" type="button" title="Toggle Zen HUD (H)">
+          <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="1"/><line x1="6" y1="3" x2="6" y2="13"/></svg>
+          <span>ZEN</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- 2. LEFT 4-TAB DRAWER (268px) -->
+    <aside id="eng-drawer" class="eng-drawer panel" aria-label="Engineering Controls">
+      <div class="drawer-tabs" role="tablist">
+        <button class="dtab active" data-tab="propulsion" type="button" role="tab" aria-selected="true">
+          <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M9 1.5L3.5 9h4.2L7 14.5 12.5 7H8.3L9 1.5z"/></svg>
+          <span>PROPULSION</span>
+        </button>
+        <button class="dtab" data-tab="cad" type="button" role="tab" aria-selected="false">
+          <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.5"/><path d="M8 2v2M8 12v2M2 8h2M12 8h2M3.8 3.8l1.4 1.4M10.8 10.8l1.4 1.4M12.2 3.8l-1.4 1.4M5.2 10.8l-1.4 1.4"/></svg>
+          <span>CAD</span>
+        </button>
+        <button class="dtab" data-tab="optics" type="button" role="tab" aria-selected="false">
+          <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="2"/></svg>
+          <span>OPTICS</span>
+        </button>
+        <button class="dtab" data-tab="cinema" type="button" role="tab" aria-selected="false">
+          <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="1"/><polygon points="6.5,5.5 11,8 6.5,10.5"/></svg>
+          <span>CINEMA</span>
+        </button>
+      </div>
+
+      <div class="drawer-body">
+        <!-- TAB 1: PROPULSION & COMBUSTION + FAILURE LAB -->
+        <div id="pane-propulsion" class="tab-pane active">
+          <div class="slider-grp">
+            <div class="sec-lbl"><span>FUEL EQUIVALENCE (&#966;)</span><span id="phi-val" class="sec-val">1.00x STOICH</span></div>
+            <input id="phi-slider" type="range" min="75" max="135" value="100" step="1" aria-label="Fuel Equivalence Ratio Trim" />
+            <div class="ticks"><span>0.75 LEAN</span><span>1.00 STOICH</span><span>1.35 RICH</span></div>
+          </div>
+          <div class="toggle-row"><span>Fuel Spray &amp; Core Fire Detail</span><label class="switch"><input id="chk-fuel-spray" type="checkbox" checked aria-label="Fuel Spray and Core Fire Detail" /><span class="switch-track"></span></label></div>
+          <div class="toggle-row"><span>Fuel Flow X-Ray Pulse</span><label class="switch"><input id="chk-fuel-xray" type="checkbox" aria-label="Fuel Flow X-Ray Pulse" /><span class="switch-track"></span></label></div>
+          <div class="toggle-row"><span>Staged Afterburner (Z1-5)</span><label class="switch"><input id="chk-afterburner" type="checkbox" aria-label="Staged Afterburner Augmentor" /><span class="switch-track"></span></label></div>
+
+          <div class="slider-grp">
+            <div class="sec-lbl"><span>ISA ALTITUDE</span><span id="alt-val" class="sec-val">0 m (SL)</span></div>
+            <input id="alt-slider" type="range" min="0" max="15000" value="0" step="250" aria-label="ISA Altitude" />
+            <div class="ticks"><span>0 m</span><span>11 km TP</span><span>15 km</span></div>
+          </div>
+          <div class="slider-grp">
+            <div class="sec-lbl"><span>OAT DEV (dT ISA)</span><span id="oat-val" class="sec-val">0 C (STD)</span></div>
+            <input id="oat-slider" type="range" min="-20" max="30" value="0" step="1" aria-label="Outside Air Temperature Deviation" />
+            <div class="ticks"><span>-20 C</span><span>STD</span><span>+30 C</span></div>
+          </div>
+          <div class="slider-grp">
+            <div class="sec-lbl"><span>FLIGHT MACH (M0)</span><span id="mach-val" class="sec-val">M 0.00</span></div>
+            <input id="mach-slider" type="range" min="0" max="85" value="0" step="1" aria-label="Flight Mach Number" />
+            <div class="ticks"><span>0.00</span><span>0.45</span><span>0.85 CRZ</span></div>
+          </div>
+          <div class="slider-grp">
+            <div class="sec-lbl"><span>PHANTOM TIME-SCALE</span><span id="timescale-val" class="sec-val">1.00x</span></div>
+            <input id="timescale-slider" type="range" min="3" max="100" value="100" step="1" aria-label="Phantom Time Scale" />
+            <div class="ticks"><span>0.03x (1000fps)</span><span>0.50x</span><span>1.00x [S]</span></div>
+          </div>
+          <div class="grid-2">
+            <button id="btn-surge" class="pill danger" type="button">TRIGGER SURGE</button>
+            <button id="btn-water-boost" class="pill" type="button">WATER / METH</button>
+          </div>
+          <div>
+            <div class="sec-lbl"><span>FAILURE &amp; DIAGNOSTIC LAB</span></div>
+            <div class="grid-2">
+              <button id="btn-fail-hotstart" class="pill danger" type="button">HOT START</button>
+              <button id="btn-fail-flameout" class="pill amber" type="button">FLAMEOUT</button>
+              <button id="btn-fail-clog" class="pill amber" type="button" style="grid-column:span 2;">NOZZLE CLOG (#6-#7 STREAK)</button>
+            </div>
+          </div>
+          <div class="toggle-row"><span>Ambient Windmilling (OFF)</span><label class="switch"><input id="chk-windmill" type="checkbox" checked aria-label="Ambient Windmilling" /><span class="switch-track"></span></label></div>
+        </div>
+
+        <!-- TAB 2: CAD -->
+        <div id="pane-cad" class="tab-pane">
+          <div>
+            <div class="sec-lbl"><span>CUTAWAY &amp; NACELLE MODE</span></div>
+            <div class="grid-2">
+              <button id="btn-view-cutaway" class="pill active" type="button" style="grid-column:span 2;">SOLID CUTAWAY (LIVE SECTOR)</button>
+              <button id="btn-view-nacelle" class="pill" type="button">FULL NACELLE</button>
+              <button id="btn-view-cowls" class="pill" type="button">COWLS 58 DEG</button>
+              <button id="btn-view-bare" class="pill" type="button">BARE 360 DEG</button>
+              <button id="btn-view-xray" class="pill" type="button">GLASS X-RAY</button>
+            </div>
+          </div>
+          <div class="slider-grp">
+            <div class="sec-lbl"><span>CUTAWAY SECTOR WIDTH</span><span id="cutwidth-val" class="sec-val">115 DEG</span></div>
+            <input id="cutwidth-slider" type="range" min="0" max="240" value="115" step="5" aria-label="Cutaway Sector Width" />
+            <div class="ticks"><span>0 CLOSED</span><span>115 STD</span><span>180 HALF</span><span>240</span></div>
+          </div>
+          <div class="slider-grp">
+            <div class="sec-lbl"><span>CUTAWAY ROTATION OFFSET</span><span id="cutrot-val" class="sec-val">0 DEG</span></div>
+            <input id="cutrot-slider" type="range" min="0" max="360" value="0" step="5" aria-label="Cutaway Rotation Offset" />
+          </div>
+          <div class="slider-grp">
+            <div class="sec-lbl"><span>EXPLODED AXIAL TEARDOWN</span><span id="explode-val" class="sec-val">0%</span></div>
+            <input id="explode-slider" type="range" min="0" max="100" value="0" step="1" aria-label="Exploded Axial Teardown" />
+          </div>
+          <div>
+            <div class="sec-lbl"><span>STAGE ISOLATION (8 CAMERAS)</span></div>
+            <div class="grid-2">
+              <button class="pill stage-btn active" data-stage="all" type="button">FULL ENGINE</button>
+              <button class="pill stage-btn" data-stage="fan" type="button">FAN + TAI LIP</button>
+              <button class="pill stage-btn" data-stage="lpc" type="button">LPC + 12 VBV</button>
+              <button class="pill stage-btn" data-stage="compressor" type="button">HPC + VSV</button>
+              <button class="pill stage-btn" data-stage="combustor" type="button">COMB + IGNITERS</button>
+              <button class="pill stage-btn" data-stage="turbine" type="button">HPT / LPT + EGT</button>
+              <button class="pill stage-btn" data-stage="exhaust" type="button">IRIS + MACH FIRE</button>
+              <button class="pill stage-btn" data-stage="reverser" type="button">THRUST REVERSER</button>
+              <button class="pill stage-btn" data-stage="agb" type="button" style="grid-column:span 2;">AGB 6-GEAR TRAIN + OIL SUMPS</button>
+            </div>
+          </div>
+          <div>
+            <div class="sec-lbl"><span>EXHAUST HARDWARE &amp; CUT CAP</span></div>
+            <div class="grid-2" style="margin-bottom:4px;">
+              <button id="btn-fire-aug" class="pill active" type="button">18-PETAL IRIS</button>
+              <button id="btn-fire-comm" class="pill" type="button">12 CHEVRONS</button>
+            </div>
+            <div class="grid-2">
+              <button id="btn-cap-crimson" class="pill active" type="button">CRIMSON CAP</button>
+              <button id="btn-cap-silver" class="pill" type="button">SILVER CAP</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 3: OPTICS -->
+        <div id="pane-optics" class="tab-pane">
+          <div>
+            <div class="sec-lbl"><span>GRAPHICS QUALITY TIER</span></div>
+            <div class="grid-3">
+              <button id="btn-tier-ultra" class="pill active" type="button">ULTRA</button>
+              <button id="btn-tier-high" class="pill" type="button">HIGH</button>
+              <button id="btn-tier-perf" class="pill" type="button">PERF</button>
+            </div>
+          </div>
+          <div class="toggle-row"><span>Physical Bokeh DoF (Single-Pass)</span><label class="switch"><input id="chk-dof" type="checkbox" aria-label="Physical Bokeh Depth of Field" /><span class="switch-track"></span></label></div>
+          <div class="slider-grp">
+            <div class="sec-lbl"><span>DOF FOCUS DIST</span><span id="dof-focus-val" class="sec-val">5.4 m</span></div>
+            <input id="dof-focus-slider" type="range" min="40" max="1200" value="540" step="10" aria-label="Depth of Field Focus Distance" />
+          </div>
+          <div class="slider-grp">
+            <div class="sec-lbl"><span>APERTURE (F-STOP)</span><span id="dof-ap-val" class="sec-val">f/2.8</span></div>
+            <input id="dof-ap-slider" type="range" min="14" max="110" value="28" step="2" aria-label="Camera Aperture F-Stop" />
+          </div>
+          <div class="grid-2">
+            <button id="btn-cfd-smoke" class="pill" type="button">CFD SMOKE</button>
+            <button id="btn-cfd-palette" class="pill" type="button">NASA SMOKE</button>
+            <button id="btn-schlieren" class="pill" type="button">SCHLIEREN</button>
+            <button id="btn-flir" class="pill amber" type="button">FLIR IRONBOW</button>
+            <button id="btn-borescope" class="pill sage" type="button" style="grid-column:span 2;">3-PORT BORESCOPE</button>
+          </div>
+          <div class="toggle-row"><span>Part 20 Force Vectors</span><label class="switch"><input id="chk-vectors" type="checkbox" aria-label="Part 20 Force Vectors" /><span class="switch-track"></span></label></div>
+          <div class="toggle-row"><span>Hover CAD Inspector</span><label class="switch"><input id="chk-inspector" type="checkbox" checked aria-label="Hover CAD Inspector" /><span class="switch-track"></span></label></div>
+          <div>
+            <div class="sec-lbl"><span>STUDIO CYCLORAMA PRESET</span></div>
+            <div class="grid-3">
+              <button id="btn-studio-obsidian" class="pill active" type="button">OBSIDIAN</button>
+              <button id="btn-studio-imax" class="pill" type="button">IMAX</button>
+              <button id="btn-studio-pearl" class="pill" type="button">PEARL</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 4: CINEMA -->
+        <div id="pane-cinema" class="tab-pane">
+          <button id="btn-play-film-tab" class="pill active" type="button" style="padding:7px;">PLAY 105s IMAX FILM (28 SHOTS)</button>
+          <div>
+            <div class="sec-lbl"><span>28-SHOT TIMELINE SCRUBBER</span><span id="shot-scrubber-readout" class="sec-val">00 / 28</span></div>
+            <div id="shot-list" class="shot-list"></div>
+          </div>
+          <div class="grid-2">
+            <button id="btn-imax-score" class="pill active" type="button">SCORE: ON</button>
+            <button id="btn-open-export-tab" class="pill" type="button">8K/144 EXPORT</button>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- 3. RIGHT BOEING 787 EICAS PRIMARY DISPLAY (276px) -->
+    <aside id="eicas-dock" class="eicas-dock" aria-label="EICAS Primary Telemetry">
+      <div class="eicas-head">
+        <span>EICAS PRIMARY // ENG 1</span>
+        <span id="hud-regime" class="eicas-regime">CRZ</span>
+      </div>
+
+      <div class="eicas-dials">
+        <div class="dial-box">
+          <svg class="dial-svg" viewBox="0 0 84 72">
+            <g id="ticks-n1" stroke="#525b68" stroke-width="0.9"></g>
+            <path d="M 12 52 A 32 32 0 1 1 72 52" fill="none" stroke="#1e232c" stroke-width="4.2" stroke-linecap="butt"/>
+            <path d="M 65.5 22.5 A 32 32 0 0 1 72 52" fill="none" stroke="#d49b35" stroke-width="2.4" opacity="0.88"/>
+            <line x1="69.5" y1="49.5" x2="75.5" y2="53.8" stroke="#c73e3e" stroke-width="2.4"/>
+            <path id="arc-n1" d="M 12 52 A 32 32 0 1 1 72 52" fill="none" stroke="rgba(232,236,242,0.28)" stroke-width="7.5" stroke-dasharray="146" stroke-dashoffset="146"/>
+            <polygon id="needle-n1" points="0,-31 -1.7,-5 1.7,-5" fill="#edf0f4" transform="translate(42,40) rotate(-128)"/>
+            <circle cx="42" cy="40" r="2.2" fill="#8c95a4"/>
+            <polygon id="bug-n1" points="0,-34 -3.2,-39 3.2,-39" fill="none" stroke="#edf0f4" stroke-width="1.2" transform="translate(42,40) rotate(-128)"/>
+            <rect x="19" y="47" width="46" height="15" rx="1.5" fill="#090c11" stroke="#3c4452" stroke-width="0.9"/>
+            <text id="val-n1" x="42" y="57.8" text-anchor="middle" font-family="JetBrains Mono,monospace" font-size="9.4" font-weight="700" fill="#edf0f4">0.0</text>
+          </svg>
+          <div class="dial-lbl">N1 %</div>
+        </div>
+
+        <div class="dial-box">
+          <svg class="dial-svg" viewBox="0 0 84 72">
+            <g id="ticks-n2" stroke="#525b68" stroke-width="0.9"></g>
+            <path d="M 12 52 A 32 32 0 1 1 72 52" fill="none" stroke="#1e232c" stroke-width="4.2" stroke-linecap="butt"/>
+            <path d="M 65.5 22.5 A 32 32 0 0 1 72 52" fill="none" stroke="#d49b35" stroke-width="2.4" opacity="0.88"/>
+            <line x1="69.5" y1="49.5" x2="75.5" y2="53.8" stroke="#c73e3e" stroke-width="2.4"/>
+            <path id="arc-n2" d="M 12 52 A 32 32 0 1 1 72 52" fill="none" stroke="rgba(232,236,242,0.28)" stroke-width="7.5" stroke-dasharray="146" stroke-dashoffset="146"/>
+            <polygon id="needle-n2" points="0,-31 -1.7,-5 1.7,-5" fill="#edf0f4" transform="translate(42,40) rotate(-128)"/>
+            <circle cx="42" cy="40" r="2.2" fill="#8c95a4"/>
+            <polygon id="bug-n2" points="0,-34 -3.2,-39 3.2,-39" fill="none" stroke="#edf0f4" stroke-width="1.2" transform="translate(42,40) rotate(-128)"/>
+            <rect x="19" y="47" width="46" height="15" rx="1.5" fill="#090c11" stroke="#3c4452" stroke-width="0.9"/>
+            <text id="val-n2" x="42" y="57.8" text-anchor="middle" font-family="JetBrains Mono,monospace" font-size="9.4" font-weight="700" fill="#edf0f4">0.0</text>
+          </svg>
+          <div class="dial-lbl">N2 %</div>
+        </div>
+
+        <div class="dial-box">
+          <svg class="dial-svg" viewBox="0 0 84 72">
+            <g id="ticks-egt" stroke="#525b68" stroke-width="0.9"></g>
+            <path d="M 12 52 A 32 32 0 1 1 72 52" fill="none" stroke="#1e232c" stroke-width="4.2" stroke-linecap="butt"/>
+            <path d="M 62 18 A 32 32 0 0 1 72 52" fill="none" stroke="#d49b35" stroke-width="2.4" opacity="0.90"/>
+            <line x1="69.5" y1="49.5" x2="75.5" y2="53.8" stroke="#c73e3e" stroke-width="2.4"/>
+            <path id="arc-egt" d="M 12 52 A 32 32 0 1 1 72 52" fill="none" stroke="rgba(212,155,53,0.34)" stroke-width="7.5" stroke-dasharray="146" stroke-dashoffset="146"/>
+            <polygon id="needle-egt" points="0,-31 -1.7,-5 1.7,-5" fill="#edf0f4" transform="translate(42,40) rotate(-128)"/>
+            <circle cx="42" cy="40" r="2.2" fill="#8c95a4"/>
+            <polygon id="bug-egt" points="0,-34 -3.2,-39 3.2,-39" fill="none" stroke="#edf0f4" stroke-width="1.2" transform="translate(42,40) rotate(-128)"/>
+            <rect x="19" y="47" width="46" height="15" rx="1.5" fill="#090c11" stroke="#3c4452" stroke-width="0.9"/>
+            <text id="val-egt" x="42" y="57.8" text-anchor="middle" font-family="JetBrains Mono,monospace" font-size="9.4" font-weight="700" fill="#edf0f4">15</text>
+          </svg>
+          <div class="dial-lbl">EGT C</div>
+        </div>
+      </div>
+
+      <div class="eicas-matrix">
+        <div class="e-cell"><span class="e-k">NET THRUST</span><span class="e-v"><span id="val-thrust">0.0</span><span class="e-u">kN</span></span></div>
+        <div class="e-cell"><span class="e-k">EPR / OPR</span><span class="e-v"><span id="val-epr">1.00</span><span class="e-u">/ <span id="val-opr">1.0</span></span></span></div>
+        <div class="e-cell"><span class="e-k">FF / STG2</span><span class="e-v"><span id="val-ff">0.00</span><span class="e-u">kg/s <span id="val-tsfc">0.0</span></span></span></div>
+        <div class="e-cell"><span class="e-k">&#951;th / &#951;p</span><span class="e-v"><span id="val-etath">0</span><span class="e-u">% / <span id="val-etap">0</span>%</span></span></div>
+        <div class="e-cell"><span class="e-k">VSV / VBV</span><span class="e-v"><span id="val-vsv">0.0</span><span class="e-u">deg / <span id="val-vbv">0%</span></span></span></div>
+        <div class="e-cell"><span class="e-k">ACC / A8 IRIS</span><span class="e-v"><span id="val-acc">0%</span><span class="e-u">/ <span id="val-a8">100%</span></span></span></div>
+        <div class="e-cell"><span class="e-k">OIL PSI / C</span><span class="e-v"><span id="val-oilp">0</span><span class="e-u">PSI <span id="val-oilt">15C</span></span></span></div>
+        <div class="e-cell"><span class="e-k">EVMU VIB / DN</span><span class="e-v"><span id="val-vib">0.00</span><span class="e-u">/ <span id="val-dn">0.0M</span></span></span></div>
+        <div class="e-cell"><span class="e-k">SURGE MARGIN</span><span class="e-v"><span id="val-sm">24%</span><span class="e-u">M8 <span id="val-m8">0.00</span></span></span></div>
+        <div class="e-cell"><span class="e-k">TET / V8 JET</span><span class="e-v"><span id="val-t4">15C</span><span class="e-u"><span id="val-v8">0</span>m/s</span></span></div>
+      </div>
+
+      <div class="eicas-analyzer">
+        <div class="an-tabs">
+          <button class="an-tab active" data-plot="ts" type="button">T-s CYCLE</button>
+          <button class="an-tab" data-plot="map" type="button">COMP MAP</button>
+          <button class="an-tab" data-plot="thrust" type="button">AXIAL kN</button>
+          <button class="an-tab" data-plot="fft" type="button">ACOUSTIC FFT</button>
+        </div>
+        <canvas id="plot-canvas" width="496" height="228"></canvas>
+      </div>
+    </aside>
+
+    <!-- 4. BOTTOM-CENTER MACHINED THRUST QUADRANT -->
+    <div id="thrust-pod" class="thrust-pod" aria-label="Thrust Quadrant">
+      <div class="seg-modes">
+        <button id="btn-mode-off" class="seg-btn" type="button" title="Shutdown [1]">OFF</button>
+        <button id="btn-mode-dry" class="seg-btn" type="button" title="Dry Motor Crank [2]">DRY</button>
+        <button id="btn-mode-start" class="seg-btn" type="button" title="16s Auto-Start [3]">START</button>
+        <button id="btn-mode-comb" class="seg-btn active-run" type="button" title="FADEC Combustion [4]">RUN</button>
+      </div>
+
+      <div class="quad-track-wrap">
+        <div class="quad-top"><span>FADEC THRUST GATE</span><span id="throttle-val" class="quad-pct">78%</span></div>
+        <input id="throttle-slider" type="range" min="0" max="100" value="78" step="1" aria-label="FADEC Thrust Lever" />
+        <div class="quad-detents"><span>IDLE</span><span>CLB</span><span>CRZ</span><span>MCT</span><span>TOGA</span></div>
+      </div>
+
+      <button id="btn-reverser" class="rev-lever" type="button" title="Guarded Reverse-Thrust Lever [V]">REV</button>
+
+      <div class="ign-group">
+        <button id="btn-cont-ign" class="q-pill amber" type="button" title="Continuous 20,000V Ignition [I]">CONT IGN</button>
+        <button id="btn-test-sparks" class="q-pill" type="button" title="Momentary 20,000V Plasma Arc Test">TEST SPARKS</button>
+      </div>
+
+      <div class="quad-quick">
+        <button id="q-slomo" class="q-pill" type="button" title="0.03x Phantom Slow-Mo [S]">0.03x</button>
+        <button id="q-flir" class="q-pill amber" type="button" title="FLIR Thermal IR [T]">FLIR</button>
+        <button id="q-scope" class="q-pill sage" type="button" title="3-Port Borescope [B]">SCOPE</button>
+        <button id="q-cfd" class="q-pill" type="button" title="Wall-Contained CFD Smoke">CFD</button>
+      </div>
+    </div>
+
+    <!-- Stage Engineering Callout Card -->
+    <section id="callout-card" class="callout-card panel">
+      <div class="callout-header">
+        <span id="callout-station" class="callout-station">STATION</span>
+        <button id="callout-close" class="callout-close" type="button" title="Close" aria-label="Close Callout">&times;</button>
+      </div>
+      <div id="callout-title" class="callout-title">Title</div>
+      <div id="callout-desc" class="callout-desc">Description</div>
+      <div id="callout-specs" class="callout-specs"></div>
+    </section>
+
+    <div class="hint-bar">[C] 105s Film | [I] Cont Ign | [T] FLIR | [B] Scope | [S] 0.03x | [V] REV | [H] Zen | [Space] Pause | [R] Fit | [1-4] Modes</div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
