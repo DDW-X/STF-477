@@ -221,23 +221,23 @@ vec3 firePalette(float temp, float blueZone, float phi) {
   float leanAmt = clamp((1.0 - phi) / 0.25, 0.0, 1.0);
   float richAmt = clamp((phi - 1.0) / 0.35, 0.0, 1.0);
 
-  vec3 bluePlasma = mix(vec3(0.16, 0.58, 1.95), vec3(0.24, 0.92, 2.25), leanAmt);
-  vec3 emberRed = vec3(1.05, 0.14, 0.02);
-  vec3 moltenOrange = vec3(1.85, 0.50, 0.05);
-  vec3 goldWhite = vec3(2.25, 1.48, 0.58);
+  vec3 bluePlasma = mix(vec3(0.22, 0.62, 2.55), vec3(0.32, 0.98, 2.85), leanAmt);
+  vec3 emberRed = vec3(1.45, 0.22, 0.03);
+  vec3 moltenOrange = vec3(2.45, 0.72, 0.08);
+  vec3 goldWhite = vec3(2.85, 1.92, 0.68);
 
   vec3 baseCol;
-  if (temp < 0.38) {
-    baseCol = mix(emberRed * 0.42, emberRed, clamp(temp / 0.38, 0.0, 1.0));
-  } else if (temp < 0.74) {
-    baseCol = mix(emberRed, moltenOrange, clamp((temp - 0.38) / 0.36, 0.0, 1.0));
+  if (temp < 0.36) {
+    baseCol = mix(emberRed * 0.55, emberRed, clamp(temp / 0.36, 0.0, 1.0));
+  } else if (temp < 0.72) {
+    baseCol = mix(emberRed, moltenOrange, clamp((temp - 0.36) / 0.36, 0.0, 1.0));
   } else {
-    baseCol = mix(moltenOrange, goldWhite, clamp((temp - 0.74) / 0.26, 0.0, 1.0));
+    baseCol = mix(moltenOrange, goldWhite, clamp((temp - 0.72) / 0.28, 0.0, 1.0));
   }
 
   baseCol = mix(baseCol, baseCol * vec3(0.84, 0.98, 1.32), leanAmt * 0.6);
-  baseCol = mix(baseCol, baseCol * vec3(1.18, 0.72, 0.38), richAmt * 0.75);
-  return mix(baseCol, bluePlasma, clamp(blueZone, 0.0, 0.92));
+  baseCol = mix(baseCol, baseCol * vec3(1.18, 0.74, 0.38), richAmt * 0.75);
+  return mix(baseCol, bluePlasma, clamp(blueZone, 0.0, 0.94));
 }
 
 void main() {
@@ -252,7 +252,7 @@ void main() {
   // When camera is outside the cavity (FrontSide), start at the hardware-depth-tested entry face vLocalPos
   // and march forward through the annular cavity. When inside (BackSide borescope), march from camera to back face.
   vec3 startPos = uCameraInside > 0.5 ? camLocal : vLocalPos;
-  float maxMarch = uCameraInside > 0.5 ? min(distToFrag, 0.78) : 0.72;
+  float maxMarch = uCameraInside > 0.5 ? min(distToFrag, 0.82) : 0.78;
 
   int steps = int(clamp(uSteps, 18.0, 48.0));
   float stepLen = maxMarch / float(steps);
@@ -267,7 +267,7 @@ void main() {
   float richSoot = clamp((uPhi - 1.05) / 0.30, 0.0, 1.0);
 
   for (int i = 0; i < 48; i++) {
-    if (i >= steps || transmittance < 0.04) break;
+    if (i >= steps || transmittance < 0.03) break;
     vec3 p = startPos + rd * t;
     float x = p.x;
     if (x < 0.715 || x > 2.485) {
@@ -290,7 +290,7 @@ void main() {
       float rMid = 0.5 * (bounds.x + bounds.y);
       float rHalf = max(0.02, 0.5 * (bounds.y - bounds.x));
       float rNorm = abs(r - rMid) / rHalf;
-      float radialEnv = smoothstep(1.0, 0.14, rNorm);
+      float radialEnv = smoothstep(1.0, 0.12, rNorm);
 
       // Circumferential ignition wave spreading from Hero Spark Plug #1 at 136 deg
       float distFromPlug = angDiffDeg(angDeg, 136.0) / 180.0;
@@ -306,71 +306,71 @@ void main() {
 
       if (visMask > 0.01 && radialEnv > 0.01 && ignMask > 0.01) {
         if (x < 1.18) {
-          // ZONE 1: COMBUSTOR PRIMARY SWIRL FLAMELETS + SECONDARY PLASMA (X=0.72..1.18)
+          // ZONE 1: 24 BLUE-VIOLET SWIRL CONES + ROARING GOLD-ORANGE SECONDARY PLASMA (X=0.72..1.18)
           float axU = clamp((x - 0.72) / 0.46, 0.0, 1.0);
           float cellPhase = abs(sin(angRad * 12.0));
-          float swirlCore = pow(max(0.0, 1.0 - cellPhase), 2.5);
+          float swirlCore = pow(max(0.0, 1.0 - cellPhase), 2.2);
 
-          float swirlAngle = angRad + axU * 1.95 - uTime * 3.2;
+          float swirlAngle = angRad + axU * 2.15 - uTime * 3.6;
           vec3 nCoord = vec3(
-            x * 3.6 - uTime * (4.4 + uThrottle * 3.2),
-            cos(swirlAngle) * r * 4.4,
-            sin(swirlAngle) * r * 4.4
+            x * 3.8 - uTime * (4.8 + uThrottle * 3.6),
+            cos(swirlAngle) * r * 4.8,
+            sin(swirlAngle) * r * 4.8
           );
           vec4 nSample = texture(uNoise3D, nCoord);
           float turbRaw = clamp(nSample.a * 0.65 + nSample.g * 0.35, 0.0, 1.0);
-          float turb = pow(max(0.0, turbRaw), 1.45);
+          float turb = pow(max(0.0, turbRaw), 1.30);
 
           // 24 Cooling dilution-air jets punching radially inward at X = 0.94
           float dxDil = (x - 0.94) / 0.036;
           float dilAx = exp(-dxDil * dxDil);
           float dilAz = pow(max(0.0, abs(cos(angRad * 12.0))), 6.0);
           float dilRadial = smoothstep(0.32, 0.398, r);
-          float dilutionCut = 1.0 - 0.72 * dilAx * dilAz * dilRadial;
+          float dilutionCut = 1.0 - 0.62 * dilAx * dilAz * dilRadial;
 
-          float blueZone = smoothstep(0.32, 0.02, axU) * (0.52 + 0.48 * swirlCore);
-          float flameLen = smoothstep(0.0, 0.08, axU) * (0.68 + 0.32 * uCombIntensity);
-          float density = radialEnv * flameLen * dilutionCut * (0.24 + 0.98 * turb + 0.58 * swirlCore * (1.0 - axU));
+          float blueZone = smoothstep(0.36, 0.02, axU) * (0.58 + 0.42 * swirlCore);
+          float flameLen = smoothstep(0.0, 0.06, axU) * (0.78 + 0.22 * uCombIntensity);
+          float density = radialEnv * flameLen * dilutionCut * (0.38 + 1.18 * turb + 0.78 * swirlCore * (1.0 - axU * 0.75));
           density *= uCombIntensity * ignMask * clogMask * visMask;
 
-          float temp = clamp(0.34 + 0.62 * turb + 0.22 * (1.0 - axU) + uHotStartTorch * 0.22, 0.0, 1.0);
+          float temp = clamp(0.42 + 0.62 * turb + 0.24 * (1.0 - axU) + uHotStartTorch * 0.22, 0.0, 1.0);
           vec3 col = firePalette(temp, blueZone, uPhi);
 
-          float soot = richSoot * smoothstep(0.35, 0.95, axU) * nSample.b * 0.62;
+          float soot = richSoot * smoothstep(0.35, 0.95, axU) * nSample.b * 0.58;
           col *= (1.0 - soot);
 
-          float dAlpha = 1.0 - exp(-max(0.0, density) * stepLen * 9.5);
-          accumCol += transmittance * col * dAlpha * 0.94;
-          transmittance *= (1.0 - dAlpha * (0.62 + soot * 0.55));
+          float dAlpha = 1.0 - exp(-max(0.0, density) * stepLen * 13.5);
+          accumCol += transmittance * col * dAlpha * 1.12;
+          transmittance *= (1.0 - dAlpha * (0.68 + soot * 0.50));
         } else {
-          // ZONE 2: CONTINUOUS HPT -> LPT -> 16-LOBE MIXER HOT GAS STREAM (X=1.18..2.48)
+          // ZONE 2: SWIRLING INCANDESCENT ORANGE-GOLD FLAME TONGUES PULLED THROUGH HPT -> LPT -> MIXER (X=1.18..2.48)
           float z2U = clamp((x - 1.18) / 1.30, 0.0, 1.0);
           float stageWave = sin((x - 1.18) * 26.0);
-          float helicalAng = angRad + (x - 1.18) * (3.8 + 0.95 * stageWave) - uTime * (6.5 + uThrottle * 5.5);
+          float helicalAng = angRad + (x - 1.18) * (4.1 + 1.05 * stageWave) - uTime * (7.2 + uThrottle * 5.8);
 
           vec3 nCoord2 = vec3(
-            x * 2.6 - uTime * (8.5 + uThrottle * 7.0),
-            cos(helicalAng) * r * 3.4,
-            sin(helicalAng) * r * 3.4
+            x * 2.8 - uTime * (9.2 + uThrottle * 7.4),
+            cos(helicalAng) * r * 3.8,
+            sin(helicalAng) * r * 3.8
           );
           vec4 n2 = texture(uNoise3D, nCoord2);
 
-          float tongue = pow(clamp(n2.a * 0.72 + n2.b * 0.48, 0.0, 1.0), 1.6);
-          float reach = mix(0.42, 1.0, clamp(uThrottle + uHotStartTorch * 0.7, 0.0, 1.0));
-          float axialFade = mix(0.94, 0.26 + 0.34 * reach + 0.45 * uHotStartTorch, pow(max(0.0, z2U), 0.78));
+          float tongue = pow(clamp(n2.a * 0.72 + n2.b * 0.48, 0.0, 1.0), 1.42);
+          float reach = mix(0.55, 1.0, clamp(uThrottle + uHotStartTorch * 0.7, 0.0, 1.0));
+          float axialFade = mix(1.0, 0.36 + 0.38 * reach + 0.45 * uHotStartTorch, pow(max(0.0, z2U), 0.72));
 
-          float bladeWake = 0.74 + 0.26 * sin(angRad * 28.0 + uTime * 22.0 * (stageWave >= 0.0 ? 1.0 : -1.0));
-          float density2 = radialEnv * tongue * axialFade * bladeWake * uCombIntensity * ignMask * clogMask * visMask;
+          float bladeWake = 0.76 + 0.24 * sin(angRad * 28.0 + uTime * 22.0 * (stageWave >= 0.0 ? 1.0 : -1.0));
+          float density2 = radialEnv * (0.18 + 0.95 * tongue) * axialFade * bladeWake * uCombIntensity * ignMask * clogMask * visMask;
 
-          float temp2 = clamp(mix(0.76, 0.24 + 0.26 * reach + 0.32 * uHotStartTorch, z2U) * (0.68 + 0.45 * n2.g), 0.0, 1.0);
+          float temp2 = clamp(mix(0.84, 0.32 + 0.28 * reach + 0.30 * uHotStartTorch, z2U) * (0.72 + 0.44 * n2.g), 0.0, 1.0);
           vec3 col2 = firePalette(temp2, 0.0, uPhi);
 
-          float soot2 = richSoot * n2.b * 0.48;
+          float soot2 = richSoot * n2.b * 0.46;
           col2 *= (1.0 - soot2);
 
-          float dAlpha2 = 1.0 - exp(-max(0.0, density2) * stepLen * 7.4);
-          accumCol += transmittance * col2 * dAlpha2 * 0.90;
-          transmittance *= (1.0 - dAlpha2 * 0.48);
+          float dAlpha2 = 1.0 - exp(-max(0.0, density2) * stepLen * 10.2);
+          accumCol += transmittance * col2 * dAlpha2 * 1.05;
+          transmittance *= (1.0 - dAlpha2 * 0.52);
         }
       }
     }
@@ -380,7 +380,7 @@ void main() {
   float finalAlpha = clamp(1.0 - transmittance, 0.0, 0.96);
   if (finalAlpha < 0.008) discard;
   if (any(isnan(accumCol)) || any(isinf(accumCol))) discard;
-  accumCol = clamp(accumCol, vec3(0.0), vec3(6.0));
+  accumCol = clamp(accumCol, vec3(0.0), vec3(5.2));
   fragColor = vec4(accumCol, finalAlpha);
 }
 `;

@@ -8,7 +8,7 @@ import type { RenderPipeline } from '../rendering/RenderPipeline';
 import type { CfdWindTunnelRig } from '../effects/CfdWindTunnel';
 import type { ForceVectorsRig } from '../effects/ForceVectorsOverlay';
 import type { TurbofanAudioEngine } from '../audio/TurbofanAudioEngine';
-import { FILM_SHOTS, type FilmDirector, type FilmShot } from '../cinema/FilmDirector';
+import { FILM_SHOTS, FILM_TOTAL_DURATION, type FilmDirector, type FilmShot } from '../cinema/FilmDirector';
 import type { CadInspectorController } from './CadInspector';
 import {
   exportHighResPng,
@@ -31,6 +31,8 @@ export interface HudControllerDeps {
   inspector: CadInspectorController;
   flyToStage: (stage: string) => void;
   resetCameraFit: () => void;
+  startCinemaFilm: (fromSec?: number) => void;
+  stopCinemaFilm: () => void;
   stepFilmFrameForExport: (simSec: number, dt: number) => FilmShot;
   renderExportSourceCanvas: (w: number, h: number) => HTMLCanvasElement;
   restoreExportViewport: () => void;
@@ -39,7 +41,7 @@ export interface HudControllerDeps {
 export interface HudControllerHandle {
   showToast: (msg: string) => void;
   syncUiFromState: () => void;
-  updateCinemaHud: (shot: FilmShot, progressFrac: number) => void;
+  updateCinemaHud: (shot: FilmShot, elapsedSec: number, paused?: boolean) => void;
   setCinemaUiMode: (active: boolean) => void;
 }
 
@@ -67,18 +69,33 @@ export function createHudController(deps: HudControllerDeps): HudControllerHandl
     if (txt) txt.textContent = active ? 'STOP FILM' : 'PLAY FILM (105s)';
   };
 
-  const updateCinemaHud = (shot: FilmShot, progressFrac: number) => {
+  const formatTimecode = (sec: number): string => {
+    const s = Math.max(0, Math.floor(sec));
+    const mm = String(Math.floor(s / 60)).padStart(2, '0');
+    const ss = String(s % 60).padStart(2, '0');
+    return `${mm}:${ss}`;
+  };
+
+  const updateCinemaHud = (shot: FilmShot, elapsedSec: number, paused = false) => {
     const kicker = document.getElementById('cinema-kicker');
     const title = document.getElementById('cinema-title');
     const sub = document.getElementById('cinema-sub');
     const fill = document.getElementById('cinema-progress-fill');
     const scr = document.getElementById('shot-scrubber-readout');
+    const tc = document.getElementById('cinema-timecode');
+    const ppBtn = document.getElementById('btn-cinema-playpause');
 
+    const progressFrac = Math.max(0, Math.min(1, elapsedSec / FILM_TOTAL_DURATION));
     if (kicker) kicker.textContent = `SHOT ${String(shot.id).padStart(2, '0')} / 28 // ${shot.act}`;
     if (title) title.textContent = shot.title;
     if (sub) sub.textContent = shot.subtitle;
-    if (fill) fill.style.width = `${Math.max(0, Math.min(100, progressFrac * 100)).toFixed(1)}%`;
+    if (fill) fill.style.width = `${(progressFrac * 100).toFixed(2)}%`;
     if (scr) scr.textContent = `${String(shot.id).padStart(2, '0')} / 28`;
+    if (tc) tc.textContent = `${formatTimecode(elapsedSec)} / ${formatTimecode(FILM_TOTAL_DURATION)}`;
+    if (ppBtn) {
+      ppBtn.textContent = paused ? 'PLAY' : 'PAUSE';
+      ppBtn.classList.toggle('active', !paused);
+    }
 
     document.querySelectorAll('.shot-item').forEach((el) => {
       const id = Number(el.getAttribute('data-shot-id'));
@@ -101,23 +118,65 @@ export function createHudController(deps: HudControllerDeps): HudControllerHandl
     });
   });
 
-  // 2. Top Command Bar Actions
+  // 2. Top Command Bar Actions & Interactive Cinema Transport Bar
   const toggleFilm = () => {
     if (director.playing) {
-      director.stop();
+      deps.stopCinemaFilm();
       setCinemaUiMode(false);
-      showToast('IMAX Film Stopped');
+      showToast('IMAX Film Stopped — Free Orbit Restored');
     } else {
-      director.start(0);
+      deps.startCinemaFilm(0);
       setCinemaUiMode(true);
       showToast('Playing 105s 28-Shot IMAX Director Cut');
     }
   };
   document.getElementById('btn-directors-cut')?.addEventListener('click', toggleFilm);
   document.getElementById('btn-play-film-tab')?.addEventListener('click', toggleFilm);
-  document.getElementById('btn-cinema-exit')?.addEventListener('click', () => {
-    director.stop();
+  const exitFilm = () => {
+    if (!director.playing) return;
+    deps.stopCinemaFilm();
     setCinemaUiMode(false);
+    showToast('Exited Cinema Mode');
+  };
+  document.getElementById('btn-cinema-exit')?.addEventListener('click', exitFilm);
+  document.getElementById('btn-cinema-exit-bar')?.addEventListener('click', exitFilm);
+
+  document.getElementById('btn-cinema-playpause')?.addEventListener('click', () => {
+    if (!director.playing) return;
+    const isPaused = director.togglePause();
+    updateCinemaHud(director.getShotAt(director.elapsedSec), director.elapsedSec, isPaused);
+  });
+  document.getElementById('btn-cinema-prev')?.addEventListener('click', () => {
+    if (!director.playing) return;
+    director.prevShot();
+  });
+  document.getElementById('btn-cinema-next')?.addEventListener('click', () => {
+    if (!director.playing) return;
+    director.nextShot();
+  });
+  document.getElementById('btn-cinema-restart')?.addEventListener('click', () => {
+    director.restart();
+  });
+
+  // Clickable Cinema Timeline Seek Scrubber
+  const seekRail = document.getElementById('cinema-progress-wrap');
+  const seekFromPointer = (clientX: number) => {
+    if (!seekRail || !director.playing) return;
+    const rect = seekRail.getBoundingClientRect();
+    const frac = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+    director.seekTo(frac * FILM_TOTAL_DURATION);
+    updateCinemaHud(director.getShotAt(director.elapsedSec), director.elapsedSec, director.paused);
+  };
+  let seeking = false;
+  seekRail?.addEventListener('pointerdown', (e) => {
+    seeking = true;
+    seekFromPointer(e.clientX);
+  });
+  window.addEventListener('pointermove', (e) => {
+    if (seeking) seekFromPointer(e.clientX);
+  });
+  window.addEventListener('pointerup', () => {
+    seeking = false;
   });
 
   document.getElementById('btn-audio')?.addEventListener('click', () => {
@@ -464,7 +523,7 @@ export function createHudController(deps: HudControllerDeps): HudControllerHandl
       b.setAttribute('data-shot-id', String(s.id));
       b.innerHTML = `<span>${String(s.id).padStart(2, '0')} · ${s.title}</span><span>${s.startSec.toFixed(0)}s</span>`;
       b.addEventListener('click', () => {
-        director.jumpToShot(i);
+        deps.startCinemaFilm(s.startSec + 0.01);
         setCinemaUiMode(true);
       });
       shotList.appendChild(b);
@@ -699,6 +758,10 @@ export function createHudController(deps: HudControllerDeps): HudControllerHandl
   window.addEventListener('keydown', (e) => {
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
     const k = e.key.toLowerCase();
+    if (k === 'escape' && director.playing) {
+      exitFilm();
+      return;
+    }
     if (k === 'c') toggleFilm();
     else if (k === 'i') toggleContIgn();
     else if (k === 't') toggleFlir();
@@ -709,8 +772,13 @@ export function createHudController(deps: HudControllerDeps): HudControllerHandl
     else if (k === 'r') deps.resetCameraFit();
     else if (k === ' ') {
       e.preventDefault();
-      physics.paused = !physics.paused;
-      showToast(physics.paused ? 'Simulation Paused' : 'Simulation Resumed');
+      if (director.playing) {
+        const p = director.togglePause();
+        updateCinemaHud(director.getShotAt(director.elapsedSec), director.elapsedSec, p);
+      } else {
+        physics.paused = !physics.paused;
+        showToast(physics.paused ? 'Simulation Paused' : 'Simulation Resumed');
+      }
     } else if (k === '1') setEngineMode('OFF');
     else if (k === '2') setEngineMode('DRY');
     else if (k === '3') setEngineMode('START');

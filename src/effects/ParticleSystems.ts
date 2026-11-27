@@ -20,6 +20,7 @@ export interface EngineParticleSystems {
     nozzleClog: boolean;
     fuelSprayDetail: boolean;
     irisOpen: number;
+    altitudeM?: number;
   }) => void;
   dispose: () => void;
 }
@@ -188,31 +189,56 @@ export function createParticleSystems(softSprite: THREE.Texture): EngineParticle
   group.add(streakLines);
 
   // ---------------------------------------------------------------------------
-  // 3. 180 Inlet Vapor Mist Particles
+  // 3. Subtle Translucent Radial-Gradient Intake Condensation Mist Cone
+  //    (ZERO hard white snow-dots! Visible ONLY when N1 > 82% and altitude < 2000m, opacity <= 0.14)
   // ---------------------------------------------------------------------------
-  const inletCount = 180;
-  const inletPos = new Float32Array(inletCount * 3);
-  const inletAng = new Float32Array(inletCount);
-  const inletRad = new Float32Array(inletCount);
-  for (let i = 0; i < inletCount; i++) {
-    inletPos[i * 3] = -3.4 + (i / inletCount) * 2.2;
-    inletAng[i] = ((i * 2.39996) % (Math.PI * 2));
-    inletRad[i] = 0.28 + ((i * 31) % 100) / 150;
-  }
-  const inletGeo = new THREE.BufferGeometry();
-  inletGeo.setAttribute('position', new THREE.BufferAttribute(inletPos, 3));
-  const inletMat = new THREE.PointsMaterial({
-    map: softSprite,
-    color: 0xd4e4f7,
-    size: 0.16,
+  const mistConeGeo = new THREE.CylinderGeometry(0.98, 0.34, 0.92, 36, 1, true);
+  mistConeGeo.rotateZ(Math.PI / 2);
+  mistConeGeo.translate(-1.82, 0, 0);
+  const mistConeMat = new THREE.ShaderMaterial({
     transparent: true,
-    opacity: 0.16,
     depthWrite: false,
-    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+    blending: THREE.NormalBlending,
+    uniforms: {
+      uOpacity: { value: 0.0 },
+      uTime: { value: 0.0 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      varying vec3 vNormalView;
+      varying vec3 vViewDir;
+      void main() {
+        vUv = uv;
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vNormalView = normalize(normalMatrix * normal);
+        vViewDir = normalize(-mv.xyz);
+        gl_Position = projectionMatrix * mv;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      precision highp float;
+      uniform float uOpacity;
+      uniform float uTime;
+      varying vec2 vUv;
+      varying vec3 vNormalView;
+      varying vec3 vViewDir;
+      void main() {
+        float axialFade = smoothstep(0.0, 0.28, vUv.y) * smoothstep(1.0, 0.18, vUv.y);
+        float fresnel = pow(abs(dot(normalize(vNormalView), normalize(vViewDir))), 1.35);
+        float streak = 0.82 + 0.18 * sin(vUv.x * 37.699 + vUv.y * 10.0 - uTime * 9.0);
+        float alpha = clamp(axialFade * fresnel * streak * uOpacity, 0.0, 0.14);
+        if (alpha < 0.004) discard;
+        gl_FragColor = vec4(0.80, 0.89, 0.98, alpha);
+      }
+    `,
   });
-  const inletPoints = new THREE.Points(inletGeo, inletMat);
-  inletPoints.frustumCulled = false;
-  group.add(inletPoints);
+  const inletMistCone = new THREE.Mesh(mistConeGeo, mistConeMat);
+  inletMistCone.visible = false;
+  inletMistCone.frustumCulled = false;
+  inletMistCone.userData.excludeFromFit = true;
+  inletMistCone.userData.excludeFromInspect = true;
+  group.add(inletMistCone);
 
   // ---------------------------------------------------------------------------
   // 4. 140 Water/Methanol Boost Injection Spray Particles
@@ -332,22 +358,15 @@ export function createParticleSystems(softSprite: THREE.Texture): EngineParticle
         cAttr.needsUpdate = true;
       }
 
-      // 3. Inlet vapor mist
-      const showInlet = p.n1Pct > 38;
-      inletPoints.visible = showInlet;
+      // 3. Subtle translucent intake condensation mist cone (ONLY when N1 > 82% & altitude < 2000m, opacity <= 0.14)
+      const alt = p.altitudeM ?? 0;
+      const showInlet = p.n1Pct > 82 && alt < 2000;
+      inletMistCone.visible = showInlet;
       if (showInlet) {
-        inletMat.opacity = Math.min(0.28, ((p.n1Pct - 38) / 65) * 0.26);
-        const attr = inletGeo.attributes.position as THREE.BufferAttribute;
-        const vIn = 2.8 + (p.n1Pct / 100) * 6.5;
-        for (let i = 0; i < inletCount; i++) {
-          let x = attr.getX(i) + vIn * dt;
-          if (x > -1.18) x = -3.6 - (x + 1.18);
-          inletAng[i] += 0.45 * dt;
-          const funnel = 1.0 + Math.max(0, (-2.3 - x) * 0.22);
-          const r = inletRad[i] * funnel;
-          attr.setXYZ(i, x, Math.cos(inletAng[i]) * r, Math.sin(inletAng[i]) * r);
-        }
-        attr.needsUpdate = true;
+        const n1Norm = Math.min(1, (p.n1Pct - 82) / 22);
+        const altNorm = Math.max(0, 1 - alt / 2000);
+        mistConeMat.uniforms.uOpacity.value = Math.min(0.14, n1Norm * altNorm * 0.13);
+        mistConeMat.uniforms.uTime.value = p.time;
       }
 
       // 4. Water / Methanol boost spray
@@ -383,8 +402,8 @@ export function createParticleSystems(softSprite: THREE.Texture): EngineParticle
       fuelMat.dispose();
       streakGeo.dispose();
       streakMat.dispose();
-      inletGeo.dispose();
-      inletMat.dispose();
+      mistConeGeo.dispose();
+      mistConeMat.dispose();
       wmGeo.dispose();
       wmMat.dispose();
       oilGeo.dispose();

@@ -19,6 +19,7 @@ export interface CadInspectorController {
 
 function getStationTelemetry(station: string, p: TurbofanPhysicsEngine): { temp: string; press: string; rpm: string } {
   switch (station) {
+    case 'inlet':
     case 'fan':
       return {
         temp: `${Math.round(p.T2_K - 273.15)} C`,
@@ -26,11 +27,13 @@ function getStationTelemetry(station: string, p: TurbofanPhysicsEngine): { temp:
         rpm: `N1 ${p.n1Pct.toFixed(1)}% (${Math.round(p.n1Pct * 25.5)} RPM)`,
       };
     case 'lpc':
+    case 'intercase':
       return {
         temp: `${Math.round(p.T25_K - 273.15)} C`,
         press: `${(p.P25_Pa / 1000).toFixed(0)} kPa`,
-        rpm: `VBV ${Math.round(p.vbvPct)}% OPEN`,
+        rpm: `N1 ${p.n1Pct.toFixed(1)}% | VBV ${Math.round(p.vbvPct)}%`,
       };
+    case 'hpc':
     case 'compressor':
       return {
         temp: `${Math.round(p.T3_K - 273.15)} C`,
@@ -43,11 +46,18 @@ function getStationTelemetry(station: string, p: TurbofanPhysicsEngine): { temp:
         press: `${(p.P4_Pa / 100000).toFixed(1)} bar`,
         rpm: `FF ${p.fuelFlowKgS.toFixed(2)} kg/s | ${p.fuelPressureBar.toFixed(0)} bar`,
       };
+    case 'hpt':
+      return {
+        temp: `${Math.round(p.T45_K - 273.15)} C`,
+        press: `${(p.P45_Pa / 100000).toFixed(1)} bar`,
+        rpm: `N2 ${p.n2Pct.toFixed(1)}% | HPTACC ${Math.round(p.accPct)}%`,
+      };
+    case 'lpt':
     case 'turbine':
       return {
         temp: `EGT ${Math.round(p.egtC)} C`,
         press: `${(p.P45_Pa / 100000).toFixed(1)} bar`,
-        rpm: `HPT N2 / LPT N1 | ACC ${Math.round(p.accPct)}%`,
+        rpm: `N1 ${p.n1Pct.toFixed(1)}% | LPTACC ${Math.round(p.accPct)}%`,
       };
     case 'exhaust':
       return {
@@ -56,10 +66,17 @@ function getStationTelemetry(station: string, p: TurbofanPhysicsEngine): { temp:
         rpm: `M8 ${p.m8.toFixed(2)} | V8 ${Math.round(p.v8)} m/s`,
       };
     case 'reverser':
+    case 'nacelle':
       return {
         temp: `${Math.round(p.T2_K - 273.15)} C`,
         press: `BPR ${p.bpr.toFixed(1)}:1`,
         rpm: `REV ${Math.round(p.reverserAmt * 100)}% DEPLOY`,
+      };
+    case 'shafts':
+      return {
+        temp: `OIL ${Math.round(p.oilTempC)} C`,
+        press: `${Math.round(p.oilPsi)} PSI`,
+        rpm: `N1 ${p.n1Pct.toFixed(1)}% / N2 ${p.n2Pct.toFixed(1)}%`,
       };
     default:
       return {
@@ -115,6 +132,24 @@ export function createCadInspector(
   domElement.addEventListener('pointermove', onMove);
   domElement.addEventListener('pointerleave', onLeave);
 
+  const isInspectableHit = (obj: THREE.Object3D): boolean => {
+    if (
+      obj instanceof THREE.Points ||
+      obj instanceof THREE.Line ||
+      obj instanceof THREE.LineSegments ||
+      obj instanceof THREE.Sprite
+    ) {
+      return false;
+    }
+    let cur: THREE.Object3D | null = obj;
+    while (cur) {
+      if (!cur.visible) return false;
+      if (cur.userData?.excludeFromFit || cur.userData?.excludeFromInspect) return false;
+      cur = cur.parent;
+    }
+    return true;
+  };
+
   const findCadMeta = (obj: THREE.Object3D | null): Record<string, string> | null => {
     let cur: THREE.Object3D | null = obj;
     while (cur) {
@@ -122,6 +157,16 @@ export function createCadInspector(
         return cur.userData as Record<string, string>;
       }
       cur = cur.parent;
+    }
+    return null;
+  };
+
+  const pickFirstVisibleMeta = (hits: THREE.Intersection[]): Record<string, string> | null => {
+    for (let i = 0; i < hits.length; i++) {
+      const obj = hits[i].object;
+      if (!isInspectableHit(obj)) continue;
+      const meta = findCadMeta(obj);
+      if (meta) return meta;
     }
     return null;
   };
@@ -175,9 +220,9 @@ export function createCadInspector(
       if (flirEnabled && flirSpot) {
         raycaster.setFromCamera(centerNdc, cam);
         const hits = raycaster.intersectObject(engineRoot, true);
-        if (hits.length > 0) {
-          const meta = findCadMeta(hits[0].object);
-          const tel = getStationTelemetry(meta?.station ?? 'fan', physics);
+        const meta = pickFirstVisibleMeta(hits);
+        if (meta) {
+          const tel = getStationTelemetry(meta.station ?? 'fan', physics);
           flirSpot.textContent = `SPOT: ${tel.temp}`;
         } else {
           flirSpot.textContent = `SPOT: ${Math.round(physics.T0_K - 273.15)} C`;
@@ -192,12 +237,7 @@ export function createCadInspector(
 
       raycaster.setFromCamera(pointer, cam);
       const hits = raycaster.intersectObject(engineRoot, true);
-      let meta: Record<string, string> | null = null;
-      for (let i = 0; i < Math.min(4, hits.length); i++) {
-        if (!hits[i].object.visible) continue;
-        meta = findCadMeta(hits[i].object);
-        if (meta) break;
-      }
+      const meta = pickFirstVisibleMeta(hits);
 
       if (!meta) {
         tooltip.style.display = 'none';

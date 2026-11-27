@@ -26,10 +26,23 @@
       <div id="cinema-title" class="cinema-title">ECLIPSE PROLOGUE</div>
       <div id="cinema-sub" class="cinema-sub">20 DEG MACRO // F/2.0 SHALLOW DOF // CARBON SCIMITAR FAN</div>
     </div>
-    <div id="cinema-progress-wrap" class="cinema-progress-wrap"><div id="cinema-progress-fill" class="cinema-progress-fill"></div></div>
+    <!-- Interactive Cinema Transport Bar (Visible strictly in Cinema Mode, hidden in Zen/Export) -->
+    <div id="cinema-transport" class="cinema-transport" role="region" aria-label="Cinema Playback Transport">
+      <div class="cinema-transport-btns">
+        <button id="btn-cinema-prev" class="ct-btn" type="button" title="Previous Shot">PREV</button>
+        <button id="btn-cinema-playpause" class="ct-btn active" type="button" title="Pause / Resume Film">PAUSE</button>
+        <button id="btn-cinema-next" class="ct-btn" type="button" title="Next Shot">NEXT</button>
+        <button id="btn-cinema-restart" class="ct-btn" type="button" title="Restart 105s Film">RESTART</button>
+      </div>
+      <div id="cinema-progress-wrap" class="cinema-progress-wrap" title="Click or drag to seek timeline">
+        <div id="cinema-progress-fill" class="cinema-progress-fill"></div>
+      </div>
+      <div id="cinema-timecode" class="cinema-timecode">00:00 / 01:45</div>
+      <button id="btn-cinema-exit-bar" class="ct-btn danger" type="button" title="Exit Cinema Mode [Esc]">EXIT</button>
+    </div>
     <button id="btn-cinema-exit" class="cinema-exit-pill" type="button">
       <span id="cinema-pill-dot" class="rec-dot" style="display:none;"></span>
-      <span id="cinema-pill-text">IMAX FILM (105s) // EXIT</span>
+      <span id="cinema-pill-text">IMAX FILM (105s) // EXIT [ESC]</span>
     </button>
 
     <!-- FLIR Thermal IR HUD -->

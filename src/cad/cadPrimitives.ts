@@ -1,7 +1,16 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CUT_ARC, CUT_START, FULL_ARC } from '../config/constants';
-import { applyRadialCavityAO } from '../materials/proceduralTextures';
+import {
+  applyWeightedHardSurfaceNormals,
+  createBeveledBoxGeo,
+  createBishopTubeGeo,
+  createChamferedCutawayCaps,
+  createHyperbolicLavalDiscGeo,
+  createMathCutawayRevolve,
+  createSolidSculptedBladeGeo,
+  createVerifiedAxialLathe,
+} from './mathCadKernel';
 
 /**
  * Bulletproof BufferGeometry merger that normalizes non-indexed layouts, ensures normal & uv attributes,
@@ -26,7 +35,6 @@ export function safeMergeGeometries(geos: THREE.BufferGeometry[]): THREE.BufferG
     if (g.getAttribute('color')) {
       g.deleteAttribute('color');
     }
-    // Strip any extra non-standard attributes so mergeGeometries never fails attribute equality
     for (const key of Object.keys(g.attributes)) {
       if (key !== 'position' && key !== 'normal' && key !== 'uv') {
         g.deleteAttribute(key);
@@ -52,9 +60,11 @@ export interface CutawayPair {
   fullMesh: THREE.Mesh;
   capMesh: THREE.Mesh | null;
   profile: Array<[number, number]>;
+  profiles?: Array<Array<[number, number]>>;
   radialSegs: number;
   material: THREE.Material;
-  capMaterial: THREE.Material;
+  capMaterial: THREE.Material | null;
+  customRebuild?: (phiStart: number, phiLength: number, widthDeg: number) => void;
 }
 
 export function tagCad<T extends THREE.Object3D>(obj: T, meta: CadMetadata): T {
@@ -63,9 +73,8 @@ export function tagCad<T extends THREE.Object3D>(obj: T, meta: CadMetadata): T {
 }
 
 /**
- * Builds a revolved surface along the X-axis from 2D [x, r] profile points.
- * Standard Three.js LatheGeometry revolves around Y; we swap (r -> X, x -> Y) and rotateZ(-PI/2)
- * so the engine axis is +X and angle phi=0 aligns with +Y (top dead center), phi=90 deg is +Z (viewer side).
+ * Builds a curvature-adaptive revolved surface along the engine +X axis using exact analytic revolution normals
+ * N = normalize(-r'(s), x'(s)*cos(theta), x'(s)*sin(theta)) from mathCadKernel.
  */
 export function buildAxialRevolveGeo(
   profile: Array<[number, number]>,
@@ -73,92 +82,22 @@ export function buildAxialRevolveGeo(
   phiLength: number,
   segments = 56,
 ): THREE.BufferGeometry {
-  const pts = profile.map(([x, r]) => new THREE.Vector2(Math.max(0.001, r), x));
-  const geo = new THREE.LatheGeometry(pts, Math.max(6, Math.round(segments * (phiLength / (Math.PI * 2)))), phiStart, phiLength);
-  // Rotate so Lathe Y becomes engine +X, Lathe Z (+r cos phi) becomes +Y, Lathe X (+r sin phi) becomes +Z
-  geo.rotateZ(-Math.PI / 2);
-  geo.rotateX(-Math.PI / 2);
-  geo.computeVertexNormals();
-  return geo;
+  return createMathCutawayRevolve(profile, phiStart, phiLength, segments, 42);
 }
 
 /**
- * Builds solid planar cross-section end-caps sealing both cut edges of a hollow cutaway shell.
+ * Builds solid planar cross-section end-caps with 2mm chamfered specular bevel rims sealing cutaway shells.
  */
 export function buildCutawayCapsGeo(
   profile: Array<[number, number]>,
   phiStart: number,
   phiLength: number,
 ): THREE.BufferGeometry {
-  const shape = new THREE.Shape();
-  if (profile.length < 3) return new THREE.BufferGeometry();
-  shape.moveTo(profile[0][0], profile[0][1]);
-  for (let i = 1; i < profile.length; i++) {
-    shape.lineTo(profile[i][0], profile[i][1]);
-  }
-  shape.closePath();
-
-  const base2D = new THREE.ShapeGeometry(shape);
-  const posAttr = base2D.attributes.position;
-  const idxAttr = base2D.index;
-  if (!posAttr || !idxAttr) return base2D;
-
-  const vertCount = posAttr.count;
-  const idxCount = idxAttr.count;
-  const outPos = new Float32Array(vertCount * 2 * 3);
-  const outNorm = new Float32Array(vertCount * 2 * 3);
-  const outIdx = new Uint32Array(idxCount * 2);
-
-  const angles = [phiStart, phiStart + phiLength];
-  for (let side = 0; side < 2; side++) {
-    const a = angles[side];
-    const cosA = Math.cos(a);
-    const sinA = Math.sin(a);
-    // Outward normal perpendicular to radial plane at angle a
-    const sign = side === 0 ? -1 : 1;
-    const ny = -sinA * sign;
-    const nz = cosA * sign;
-
-    const vOff = side * vertCount;
-    for (let i = 0; i < vertCount; i++) {
-      const x = posAttr.getX(i);
-      const r = posAttr.getY(i);
-      const dst = (vOff + i) * 3;
-      outPos[dst] = x;
-      outPos[dst + 1] = cosA * r;
-      outPos[dst + 2] = sinA * r;
-      outNorm[dst] = 0;
-      outNorm[dst + 1] = ny;
-      outNorm[dst + 2] = nz;
-    }
-
-    const iOff = side * idxCount;
-    for (let i = 0; i < idxCount; i += 3) {
-      const a0 = idxAttr.getX(i) + vOff;
-      const a1 = idxAttr.getX(i + 1) + vOff;
-      const a2 = idxAttr.getX(i + 2) + vOff;
-      if (side === 0) {
-        outIdx[iOff + i] = a0;
-        outIdx[iOff + i + 1] = a2;
-        outIdx[iOff + i + 2] = a1;
-      } else {
-        outIdx[iOff + i] = a0;
-        outIdx[iOff + i + 1] = a1;
-        outIdx[iOff + i + 2] = a2;
-      }
-    }
-  }
-
-  base2D.dispose();
-  const capGeo = new THREE.BufferGeometry();
-  capGeo.setAttribute('position', new THREE.BufferAttribute(outPos, 3));
-  capGeo.setAttribute('normal', new THREE.BufferAttribute(outNorm, 3));
-  capGeo.setIndex(new THREE.BufferAttribute(outIdx, 1));
-  return capGeo;
+  return createChamferedCutawayCaps(profile, phiStart, phiLength, 0.0035);
 }
 
 /**
- * Adds a synchronized [cutaway, full 360] revolved casing pair with solid crimson/silver cutaway caps
+ * Adds a synchronized [cutaway, full 360] revolved casing pair with solid crimson/silver chamfered cutaway caps
  * and registers it for live Cutaway Sector Width / Rotation updates.
  */
 export function addCutawayShell(
@@ -204,24 +143,101 @@ export function addCutawayShell(
 }
 
 /**
- * Rebuilds a CutawayPair's cutaway mesh & end-cap geometry for any live cutaway width (0..240 deg) and offset (0..360 deg).
+ * Adds a batched multi-ring synchronized [cutaway, full 360] cutaway assembly (e.g., all 10 HPC stator
+ * shroud rings or all 5 LPT NGV inner/outer carrier rings & honeycomb seals in 1-2 draw calls!)
+ * that updates live with the Cutaway Sector Width & Rotation controls.
+ */
+export function addMultiProfileCutawayShell(
+  parent: THREE.Object3D,
+  profiles: Array<Array<[number, number]>>,
+  material: THREE.Material,
+  capMaterial: THREE.Material | null,
+  registry: CutawayPair[],
+  meta: CadMetadata,
+  radialSegs = 48,
+): CutawayPair {
+  const buildMergedRevolve = (phiStart: number, phiLength: number): THREE.BufferGeometry => {
+    const parts = profiles.map((p) => buildAxialRevolveGeo(p, phiStart, phiLength, radialSegs));
+    const merged = safeMergeGeometries(parts) ?? new THREE.BufferGeometry();
+    for (const g of parts) g.dispose();
+    return merged;
+  };
+  const buildMergedCaps = (phiStart: number, phiLength: number): THREE.BufferGeometry => {
+    const parts = profiles.map((p) => buildCutawayCapsGeo(p, phiStart, phiLength));
+    const merged = safeMergeGeometries(parts) ?? new THREE.BufferGeometry();
+    for (const g of parts) g.dispose();
+    return merged;
+  };
+
+  const cutGeo = buildMergedRevolve(CUT_START, CUT_ARC);
+  const fullGeo = buildMergedRevolve(0, FULL_ARC);
+  const cutMesh = tagCad(new THREE.Mesh(cutGeo, material), meta);
+  const fullMesh = tagCad(new THREE.Mesh(fullGeo, material), meta);
+  cutMesh.receiveShadow = true;
+  fullMesh.receiveShadow = true;
+  fullMesh.visible = false;
+
+  let capMesh: THREE.Mesh | null = null;
+  if (capMaterial) {
+    const capGeo = buildMergedCaps(CUT_START, CUT_ARC);
+    capMesh = tagCad(new THREE.Mesh(capGeo, capMaterial), {
+      ...meta,
+      cadName: `${meta.cadName} (Machined Cut Face)`,
+    });
+    parent.add(cutMesh, fullMesh, capMesh);
+  } else {
+    parent.add(cutMesh, fullMesh);
+  }
+
+  const pair: CutawayPair = {
+    cutMesh,
+    fullMesh,
+    capMesh,
+    profile: profiles[0] ?? [],
+    profiles,
+    radialSegs,
+    material,
+    capMaterial,
+  };
+  registry.push(pair);
+  return pair;
+}
+
+/**
+ * Rebuilds a CutawayPair's cutaway mesh & chamfered end-cap geometry for any live cutaway width/offset.
  */
 export function rebuildCutawayPair(pair: CutawayPair, widthDeg: number, offsetDeg: number): void {
   const w = Math.max(0, Math.min(240, widthDeg));
   const centerDeg = (72.5 + offsetDeg) % 360;
-  // Solid arc starts at the trailing edge of the opening and wraps around (360 - w) degrees
   const startDeg = (centerDeg + w * 0.5) % 360;
   const arcDeg = Math.max(10, 360 - w);
   const phiStart = THREE.MathUtils.degToRad(startDeg);
   const phiLength = THREE.MathUtils.degToRad(arcDeg);
 
+  if (pair.customRebuild) {
+    pair.customRebuild(phiStart, phiLength, w);
+    return;
+  }
+
   pair.cutMesh.geometry.dispose();
-  pair.cutMesh.geometry = buildAxialRevolveGeo(pair.profile, phiStart, phiLength, pair.radialSegs);
+  if (pair.profiles && pair.profiles.length > 1) {
+    const parts = pair.profiles.map((p) => buildAxialRevolveGeo(p, phiStart, phiLength, pair.radialSegs));
+    pair.cutMesh.geometry = safeMergeGeometries(parts) ?? new THREE.BufferGeometry();
+    for (const g of parts) g.dispose();
+  } else {
+    pair.cutMesh.geometry = buildAxialRevolveGeo(pair.profile, phiStart, phiLength, pair.radialSegs);
+  }
 
   if (pair.capMesh) {
     pair.capMesh.geometry.dispose();
     if (w > 2) {
-      pair.capMesh.geometry = buildCutawayCapsGeo(pair.profile, phiStart, phiLength);
+      if (pair.profiles && pair.profiles.length > 1) {
+        const capParts = pair.profiles.map((p) => buildCutawayCapsGeo(p, phiStart, phiLength));
+        pair.capMesh.geometry = safeMergeGeometries(capParts) ?? new THREE.BufferGeometry();
+        for (const g of capParts) g.dispose();
+      } else {
+        pair.capMesh.geometry = buildCutawayCapsGeo(pair.profile, phiStart, phiLength);
+      }
     } else {
       pair.capMesh.geometry = new THREE.BufferGeometry();
     }
@@ -237,82 +253,46 @@ export interface AirfoilParams {
   twistTipDeg: number;
   camber: number;
   thickness: number;
+  thicknessTip?: number;
+  teThickFrac?: number;
   sweepTip?: number;
   bowMid?: number;
   spanSegs?: number;
   chordSegs?: number;
   dovetailRoot?: boolean;
   midSpanDamper?: boolean;
+  tipStyle?: 'flat' | 'chamfer' | 'squealer';
 }
 
 /**
- * Generates a 3D twisted, cambered, supercritical CDA aerospace airfoil blade extending along +Y
- * from rRoot to rTip with optional 3D compound sweep/bow, dovetailed root platform, and mid-span acoustic damper.
+ * Generates a watertight outward-wound solid 3D supercritical NACA 65/CDA aerospace airfoil blade
+ * with tapered thickness ratio, finite machined trailing edge, integral root fillet, and closed root/tip caps.
  */
 export function createParametricAirfoilGeo(p: AirfoilParams): THREE.BufferGeometry {
-  const sSegs = p.spanSegs ?? 10;
-  const cSegs = p.chordSegs ?? 10;
-  const ringPts = cSegs * 2;
-  const positions: number[] = [];
-  const uvs: number[] = [];
-  const indices: number[] = [];
-
-  for (let s = 0; s <= sSegs; s++) {
-    const v = s / sSegs;
-    const r = THREE.MathUtils.lerp(p.rRoot, p.rTip, v);
-    const chord = THREE.MathUtils.lerp(p.chordRoot, p.chordTip, v);
-    const twist = THREE.MathUtils.degToRad(THREE.MathUtils.lerp(p.twistRootDeg, p.twistTipDeg, v));
-    const sweepX = (p.sweepTip ?? 0) * Math.sin(v * Math.PI * 0.85) + (p.sweepTip ?? 0) * 0.35 * v * v;
-    const bowZ = (p.bowMid ?? 0) * Math.sin(v * Math.PI);
-    const cosT = Math.cos(twist);
-    const sinT = Math.sin(twist);
-
-    // Subtle mid-span acoustic shroud bulge on fan blades
-    const damperBump = p.midSpanDamper && Math.abs(v - 0.54) < 0.06 ? 1.45 : 1.0;
-
-    for (let i = 0; i < ringPts; i++) {
-      const isUpper = i < cSegs;
-      const u = isUpper ? i / cSegs : 1 - (i - cSegs) / cSegs;
-      // NACA 4-digit supercritical thickness + camber distribution
-      const yt =
-        5 *
-        p.thickness *
-        chord *
-        damperBump *
-        (0.2969 * Math.sqrt(Math.max(0, u)) - 0.126 * u - 0.3516 * u * u + 0.2843 * u * u * u - 0.1015 * u * u * u * u);
-      const yc = p.camber * chord * Math.sin(u * Math.PI);
-      const localX = (u - 0.45) * chord;
-      const localZ = yc + (isUpper ? yt : -yt);
-
-      const xRot = localX * cosT - localZ * sinT + sweepX;
-      const zRot = localX * sinT + localZ * cosT + bowZ;
-
-      positions.push(xRot, r, zRot);
-      uvs.push(u, v);
-    }
-  }
-
-  for (let s = 0; s < sSegs; s++) {
-    for (let i = 0; i < ringPts; i++) {
-      const next = (i + 1) % ringPts;
-      const a = s * ringPts + i;
-      const b = s * ringPts + next;
-      const c = (s + 1) * ringPts + i;
-      const d = (s + 1) * ringPts + next;
-      indices.push(a, c, b, b, c, d);
-    }
-  }
-
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  geo.setIndex(indices);
-  geo.computeVertexNormals();
-  return applyRadialCavityAO(geo, p.rRoot, p.rTip, 0.72);
+  return createSolidSculptedBladeGeo({
+    rRoot: p.rRoot,
+    rTip: p.rTip,
+    chordRoot: p.chordRoot,
+    chordTip: p.chordTip,
+    twistRootDeg: p.twistRootDeg,
+    twistTipDeg: p.twistTipDeg,
+    camber: p.camber,
+    thickness: p.thickness,
+    thicknessTip: p.thicknessTip,
+    teThickFrac: p.teThickFrac,
+    sweepTip: p.sweepTip,
+    bowMid: p.bowMid,
+    spanSegs: p.spanSegs,
+    chordSegs: p.chordSegs,
+    midSpanDamper: p.midSpanDamper,
+    rootFillet: true,
+    tipStyle: p.tipStyle ?? 'chamfer',
+  });
 }
 
 /**
- * Instantiates a full 360-deg ring of blades around the X-axis as a single high-performance InstancedMesh.
+ * Instantiates a full 360-deg ring of blades around the X-axis as a single high-performance InstancedMesh
+ * with solid contoured root platforms + dovetail / broached fir-tree root tangs embedded into the rotor rim.
  */
 export function createBladeRingInstanced(
   bladeGeo: THREE.BufferGeometry,
@@ -323,6 +303,7 @@ export function createBladeRingInstanced(
   rootPlatformMat?: THREE.Material,
   rootR?: number,
   rootChord?: number,
+  includeDovetailTang = true,
 ): THREE.Group {
   const grp = new THREE.Group();
   const inst = tagCad(new THREE.InstancedMesh(bladeGeo, material, count), meta);
@@ -343,17 +324,27 @@ export function createBladeRingInstanced(
   inst.computeBoundingSphere();
   grp.add(inst);
 
-  // Optional dovetailed / fir-tree root platform ring
   if (rootPlatformMat && rootR && rootChord) {
-    const pGeo = new THREE.BoxGeometry(rootChord * 0.92, 0.016, (Math.PI * 2 * rootR) / count * 0.88);
-    const pInst = tagCad(new THREE.InstancedMesh(pGeo, rootPlatformMat, count), {
+    const pitchW = ((Math.PI * 2 * rootR) / count) * 0.96;
+    const platGeo = createBeveledBoxGeo(rootChord * 1.02, 0.024, pitchW, 0.003);
+    let combinedRootGeo: THREE.BufferGeometry = platGeo;
+    if (includeDovetailTang) {
+      // Solid broached dovetail / fir-tree tang extending 30mm radially inward INTO the forged rotor rim!
+      const tangGeo = createBeveledBoxGeo(rootChord * 0.90, 0.032, pitchW * 0.66, 0.0025);
+      tangGeo.translate(0, -0.024, 0);
+      combinedRootGeo = safeMergeGeometries([platGeo, tangGeo]) ?? platGeo;
+      platGeo.dispose();
+      tangGeo.dispose();
+    }
+
+    const pInst = tagCad(new THREE.InstancedMesh(combinedRootGeo, rootPlatformMat, count), {
       ...meta,
-      cadName: `${meta.cadName} Root Platform`,
+      cadName: `${meta.cadName} Fir-Tree / Dovetail Root Platform & Tang`,
     });
     pInst.frustumCulled = false;
     for (let i = 0; i < count; i++) {
       const a = (i / count) * Math.PI * 2;
-      dummy.position.set(xPos, Math.cos(a) * (rootR - 0.004), Math.sin(a) * (rootR - 0.004));
+      dummy.position.set(xPos, Math.cos(a) * (rootR - 0.003), Math.sin(a) * (rootR - 0.003));
       dummy.rotation.set(a, 0, 0);
       dummy.updateMatrix();
       pInst.setMatrixAt(i, dummy.matrix);
@@ -367,7 +358,74 @@ export function createBladeRingInstanced(
 }
 
 /**
- * Builds a forged aerospace rotor disc with optional inter-stage tie-bolts and knife-edge labyrinth seals.
+ * Helper: Builds a solid outward-wound inter-stage rotor spacer drum connecting adjacent forged discs
+ * with integrated radial knife-edge labyrinth seal teeth (single merged BufferGeometry!).
+ */
+export function createRotorSpacerDrumGeo(
+  xStart: number,
+  xEnd: number,
+  rInner: number,
+  rOuterStart: number,
+  rOuterEnd: number,
+  toothCount = 2,
+  radialSegs = 44,
+): THREE.BufferGeometry {
+  const pts: Array<[number, number]> = [
+    [xStart, rInner],
+    [xEnd, rInner],
+    [xEnd, rOuterEnd],
+  ];
+  // Add crisp machined knife-edge labyrinth seal teeth along outer drum wall (aft -> fwd)
+  if (toothCount > 0 && xEnd - xStart > 0.024) {
+    const toothH = 0.0065;
+    const toothW = 0.0028;
+    for (let k = toothCount - 1; k >= 0; k--) {
+      const frac = (k + 1) / (toothCount + 1);
+      const tx = THREE.MathUtils.lerp(xStart, xEnd, frac);
+      const tr = THREE.MathUtils.lerp(rOuterStart, rOuterEnd, frac);
+      pts.push([tx + toothW, tr]);
+      pts.push([tx, tr + toothH]);
+      pts.push([tx - toothW, tr]);
+    }
+  }
+  pts.push([xStart, rOuterStart]);
+  return createVerifiedAxialLathe(pts, radialSegs, 0, Math.PI * 2, 35);
+}
+
+/**
+ * Bakes a 360-deg ring of identical geometries (e.g., co-rotating HPC/LPT rotor blades or fixed stators)
+ * into a single non-indexed BufferGeometry around the X-axis so multiple stages can be merged into 1 draw call.
+ */
+export function bakeRingGeometries(
+  unitGeo: THREE.BufferGeometry,
+  count: number,
+  xPos: number,
+  radialOffset = 0,
+): THREE.BufferGeometry | null {
+  const parts: THREE.BufferGeometry[] = [];
+  const m = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  const e = new THREE.Euler();
+  const s = new THREE.Vector3(1, 1, 1);
+  const p = new THREE.Vector3();
+
+  for (let i = 0; i < count; i++) {
+    const a = (i / count) * Math.PI * 2;
+    p.set(xPos, Math.cos(a) * radialOffset, Math.sin(a) * radialOffset);
+    e.set(a, 0, 0);
+    q.setFromEuler(e);
+    m.compose(p, q, s);
+    const g = unitGeo.clone();
+    g.applyMatrix4(m);
+    parts.push(g);
+  }
+  const merged = safeMergeGeometries(parts);
+  for (const g of parts) g.dispose();
+  return merged;
+}
+
+/**
+ * Builds a forged Hyperbolic Laval rotor disc with optional inter-stage tie-bolts and merged 3-tooth knife-edge seals.
  */
 export function createForgedRotorDisc(
   xPos: number,
@@ -380,53 +438,43 @@ export function createForgedRotorDisc(
   opts?: { tieBolts?: number; knifeSeals?: boolean; boltMat?: THREE.Material },
 ): THREE.Group {
   const grp = new THREE.Group();
-  const hw = hubWidth * 0.5;
-  const rw = rimWidth * 0.5;
-  const rWeb = THREE.MathUtils.lerp(rBore, rRim, 0.55);
-  const webHalf = Math.min(hw, rw) * 0.45;
-
-  const profile: Array<[number, number]> = [
-    [xPos - hw, rBore],
-    [xPos - hw, rBore + (rRim - rBore) * 0.24],
-    [xPos - webHalf, rWeb],
-    [xPos - rw, rRim - 0.022],
-    [xPos - rw, rRim],
-    [xPos + rw, rRim],
-    [xPos + rw, rRim - 0.022],
-    [xPos + webHalf, rWeb],
-    [xPos + hw, rBore + (rRim - rBore) * 0.24],
-    [xPos + hw, rBore],
+  const discParts: THREE.BufferGeometry[] = [
+    createHyperbolicLavalDiscGeo(xPos, rBore, rRim, hubWidth, rimWidth, 44),
   ];
 
-  const discGeo = buildAxialRevolveGeo(profile, 0, FULL_ARC, 40);
-  const discMesh = tagCad(new THREE.Mesh(discGeo, material), meta);
-  grp.add(discMesh);
-
-  if (opts?.tieBolts && opts.tieBolts > 0) {
-    const boltGeo = new THREE.CylinderGeometry(0.0055, 0.0055, rimWidth + 0.014, 6);
-    boltGeo.rotateZ(Math.PI / 2);
-    const boltInst = new THREE.InstancedMesh(boltGeo, opts.boltMat ?? material, opts.tieBolts);
-    boltInst.frustumCulled = false;
-    const rBolt = THREE.MathUtils.lerp(rBore, rRim, 0.62);
-    const d = new THREE.Object3D();
-    for (let i = 0; i < opts.tieBolts; i++) {
-      const a = (i / opts.tieBolts) * Math.PI * 2;
-      d.position.set(xPos, Math.cos(a) * rBolt, Math.sin(a) * rBolt);
-      d.rotation.set(a, 0, 0);
-      d.updateMatrix();
-      boltInst.setMatrixAt(i, d.matrix);
-    }
-    boltInst.instanceMatrix.needsUpdate = true;
-    grp.add(boltInst);
-  }
-
+  // Merge 3-tooth knife-edge labyrinth seals directly into the disc geometry for 0 extra draw calls!
   if (opts?.knifeSeals) {
     for (let k = -1; k <= 1; k++) {
-      const toothGeo = new THREE.TorusGeometry(rRim - 0.004, 0.0028, 6, 36);
+      const toothGeo = new THREE.TorusGeometry(rRim - 0.004, 0.0026, 8, 36);
       toothGeo.rotateY(Math.PI / 2);
-      const tooth = new THREE.Mesh(toothGeo, material);
-      tooth.position.x = xPos + rimWidth * 0.5 + 0.006 + k * 0.005;
-      grp.add(tooth);
+      toothGeo.translate(xPos + rimWidth * 0.5 + 0.006 + k * 0.005, 0, 0);
+      discParts.push(toothGeo);
+    }
+  }
+
+  const mergedDisc = safeMergeGeometries(discParts);
+  for (const p of discParts) p.dispose();
+  if (mergedDisc) {
+    grp.add(tagCad(new THREE.Mesh(mergedDisc, material), meta));
+  }
+
+  if (opts?.tieBolts && opts.tieBolts > 0) {
+    const boltGeo = new THREE.CylinderGeometry(0.0055, 0.0055, rimWidth + 0.016, 6);
+    boltGeo.rotateZ(Math.PI / 2);
+    const boltParts: THREE.BufferGeometry[] = [];
+    const rBolt = THREE.MathUtils.lerp(rBore, rRim, 0.62);
+    for (let i = 0; i < opts.tieBolts; i++) {
+      const a = (i / opts.tieBolts) * Math.PI * 2;
+      const bg = boltGeo.clone();
+      bg.rotateX(a);
+      bg.translate(xPos, Math.cos(a) * rBolt, Math.sin(a) * rBolt);
+      boltParts.push(bg);
+    }
+    boltGeo.dispose();
+    const mergedBolts = safeMergeGeometries(boltParts);
+    for (const bg of boltParts) bg.dispose();
+    if (mergedBolts) {
+      grp.add(new THREE.Mesh(mergedBolts, opts.boltMat ?? material));
     }
   }
 
@@ -434,7 +482,8 @@ export function createForgedRotorDisc(
 }
 
 /**
- * Builds an exact metric involute spur gear with optional weight-reduction lightening holes.
+ * Builds an exact metric involute spur gear (e.g. m = 4.4mm) with chamfered tooth roots,
+ * recessed weight-saving web pockets, lightening holes, hub boss, and face-area weighted normals.
  */
 export function createInvoluteSpurGear(
   teeth: number,
@@ -445,25 +494,30 @@ export function createInvoluteSpurGear(
   meta: CadMetadata,
   lighteningHoles = 6,
 ): THREE.Mesh {
-  const pitchR = (teeth * moduleM) * 0.5;
+  const pitchR = teeth * moduleM * 0.5;
   const addendum = moduleM * 0.95;
-  const dedendum = moduleM * 1.15;
+  const dedendum = moduleM * 1.18;
   const outerR = pitchR + addendum;
-  const rootR = Math.max(boreR + 0.004, pitchR - dedendum);
+  const rootR = Math.max(boreR + 0.005, pitchR - dedendum);
 
   const shape = new THREE.Shape();
   const step = (Math.PI * 2) / teeth;
   for (let i = 0; i < teeth; i++) {
     const a0 = i * step;
-    const a1 = a0 + step * 0.18;
+    const a1 = a0 + step * 0.16;
+    const a1b = a0 + step * 0.24;
     const a2 = a0 + step * 0.34;
-    const a3 = a0 + step * 0.56;
+    const a3 = a0 + step * 0.54;
+    const a3b = a0 + step * 0.64;
     const a4 = a0 + step * 0.72;
+    const midR = (rootR + outerR) * 0.52;
     const pts: Array<[number, number]> = [
       [Math.cos(a0) * rootR, Math.sin(a0) * rootR],
       [Math.cos(a1) * rootR, Math.sin(a1) * rootR],
+      [Math.cos(a1b) * midR, Math.sin(a1b) * midR],
       [Math.cos(a2) * outerR, Math.sin(a2) * outerR],
       [Math.cos(a3) * outerR, Math.sin(a3) * outerR],
+      [Math.cos(a3b) * midR, Math.sin(a3b) * midR],
       [Math.cos(a4) * rootR, Math.sin(a4) * rootR],
     ];
     if (i === 0) shape.moveTo(pts[0][0], pts[0][1]);
@@ -471,13 +525,11 @@ export function createInvoluteSpurGear(
   }
   shape.closePath();
 
-  // Center bore
   const bore = new THREE.Path();
   bore.absarc(0, 0, boreR, 0, Math.PI * 2, true);
   shape.holes.push(bore);
 
-  // Weight-relief lightening holes in gear web
-  if (lighteningHoles > 0 && rootR - boreR > 0.022) {
+  if (lighteningHoles > 0 && rootR - boreR > 0.018) {
     const holeRingR = (rootR + boreR) * 0.5;
     const holeR = Math.min((rootR - boreR) * 0.28, (Math.PI * holeRingR) / (lighteningHoles * 1.65));
     for (let h = 0; h < lighteningHoles; h++) {
@@ -488,20 +540,31 @@ export function createInvoluteSpurGear(
     }
   }
 
-  const geo = new THREE.ExtrudeGeometry(shape, {
+  const rawGear = new THREE.ExtrudeGeometry(shape, {
     depth: faceWidth,
     bevelEnabled: true,
-    bevelThickness: 0.0012,
-    bevelSize: 0.001,
+    bevelThickness: 0.0014,
+    bevelSize: 0.0011,
     bevelSegments: 2,
   });
-  geo.translate(0, 0, -faceWidth * 0.5);
-  geo.rotateY(Math.PI / 2); // Align gear rotation axis with X
-  return tagCad(new THREE.Mesh(geo, material), meta);
+  rawGear.translate(0, 0, -faceWidth * 0.5);
+  rawGear.rotateY(Math.PI / 2);
+
+  // Add machined central hub collar so gear has realistic recessed web profile
+  const hubCollar = new THREE.CylinderGeometry(boreR * 1.65, boreR * 1.75, faceWidth * 1.32, 24);
+  hubCollar.rotateZ(Math.PI / 2);
+
+  const weightedGear = applyWeightedHardSurfaceNormals(rawGear, 34);
+  rawGear.dispose();
+  const merged = safeMergeGeometries([weightedGear, hubCollar]);
+  weightedGear.dispose();
+  hubCollar.dispose();
+
+  return tagCad(new THREE.Mesh(merged ?? new THREE.BufferGeometry(), material), meta);
 }
 
 /**
- * Builds a conical spiral bevel gear aligned along +Y or +X.
+ * Builds a precision spiral conical bevel gear with merged weighted-normal teeth (single draw call!).
  */
 export function createConicalBevelGear(
   teeth: number,
@@ -511,28 +574,39 @@ export function createConicalBevelGear(
   meta: CadMetadata,
 ): THREE.Group {
   const grp = new THREE.Group();
-  const cone = tagCad(new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.58, radius, height, teeth * 2), material), meta);
-  grp.add(cone);
+  const parts: THREE.BufferGeometry[] = [];
+  const cone = new THREE.CylinderGeometry(radius * 0.54, radius, height, Math.max(24, teeth * 2));
+  parts.push(cone);
 
-  const toothGeo = new THREE.BoxGeometry(0.0055, height * 0.85, radius * 0.24);
-  const inst = new THREE.InstancedMesh(toothGeo, material, teeth);
-  inst.frustumCulled = false;
-  const d = new THREE.Object3D();
+  const toothBase = createBeveledBoxGeo(0.0058, height * 0.86, radius * 0.25, 0.0012);
+  const m = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  const e = new THREE.Euler();
+  const s = new THREE.Vector3(1, 1, 1);
+  const p = new THREE.Vector3();
+
   for (let i = 0; i < teeth; i++) {
     const a = (i / teeth) * Math.PI * 2;
-    const rMid = radius * 0.78;
-    d.position.set(Math.sin(a) * rMid, 0.004, Math.cos(a) * rMid);
-    d.rotation.set(0.32, a, 0);
-    d.updateMatrix();
-    inst.setMatrixAt(i, d.matrix);
+    const rMid = radius * 0.77;
+    p.set(Math.sin(a) * rMid, 0.004, Math.cos(a) * rMid);
+    e.set(0.32, a, 0.16);
+    q.setFromEuler(e);
+    m.compose(p, q, s);
+    const tg = toothBase.clone();
+    tg.applyMatrix4(m);
+    parts.push(tg);
   }
-  inst.instanceMatrix.needsUpdate = true;
-  grp.add(inst);
+  toothBase.dispose();
+
+  const merged = safeMergeGeometries(parts);
+  for (const g of parts) g.dispose();
+  if (merged) grp.add(tagCad(new THREE.Mesh(merged, material), meta));
   return grp;
 }
 
 /**
- * Builds a bolted aerospace flange ring around the X-axis with instanced hex bolts and torque-stripe witness paint.
+ * Builds a bolted aerospace flange ring around the X-axis with CNC-chamfered profile,
+ * instanced hex bolts + washers, and torque-stripe witness paint.
  */
 export function createBoltedFlangeRing(
   xPos: number,
@@ -548,49 +622,70 @@ export function createBoltedFlangeRing(
   const grp = new THREE.Group();
   const rMid = (rInner + rOuter) * 0.5;
   const thickness = Math.max(0.012, (rOuter - rInner) * 0.72);
-
-  const ringGeo = new THREE.TorusGeometry(rMid, thickness * 0.48, 8, 42, Math.PI * 2 * arcFraction);
-  ringGeo.rotateY(Math.PI / 2);
-  if (arcFraction < 0.99) ringGeo.rotateX(Math.PI / 2 + CUT_START);
-  const ring = tagCad(new THREE.Mesh(ringGeo, flangeMat), meta);
-  ring.position.x = xPos;
-  grp.add(ring);
-
-  const boltGeo = new THREE.CylinderGeometry(0.0055, 0.0055, 0.026, 6);
-  boltGeo.rotateZ(Math.PI / 2);
-  const bInst = new THREE.InstancedMesh(boltGeo, boltMat, boltCount);
-  bInst.frustumCulled = false;
-  const sGeo = new THREE.BoxGeometry(0.008, 0.004, 0.014);
-  const sInst = stripeMat ? new THREE.InstancedMesh(sGeo, stripeMat, boltCount) : null;
-  if (sInst) sInst.frustumCulled = false;
-
-  const d = new THREE.Object3D();
   const startA = arcFraction < 0.99 ? CUT_START : 0;
   const spanA = Math.PI * 2 * arcFraction;
+
+  // Machined chamfered flange ring cross-section
+  const hw = thickness * 0.44;
+  const ch = 0.003;
+  const flangeProf: Array<[number, number]> = [
+    [xPos - hw, rInner],
+    [xPos - hw, rOuter - ch],
+    [xPos - hw + ch, rOuter],
+    [xPos + hw - ch, rOuter],
+    [xPos + hw, rOuter - ch],
+    [xPos + hw, rInner],
+  ];
+  const ringGeo = createMathCutawayRevolve(flangeProf, startA, spanA, 48, 38);
+  grp.add(tagCad(new THREE.Mesh(ringGeo, flangeMat), meta));
+
+  // Combined hex bolt head + washer + shank merged into single instanced geometry
+  const shank = new THREE.CylinderGeometry(0.0052, 0.0052, 0.026, 6);
+  shank.rotateZ(Math.PI / 2);
+  const washer = new THREE.CylinderGeometry(0.0082, 0.0082, 0.003, 12);
+  washer.rotateZ(Math.PI / 2);
+  washer.translate(0.01, 0, 0);
+  const boltGeo = safeMergeGeometries([shank, washer]) ?? shank;
+  shank.dispose();
+  washer.dispose();
+
+  const boltParts: THREE.BufferGeometry[] = [];
+  const stripeParts: THREE.BufferGeometry[] = [];
+  const sGeo = new THREE.BoxGeometry(0.008, 0.0038, 0.014);
+
   for (let i = 0; i < boltCount; i++) {
     const a = startA + ((i + 0.5) / boltCount) * spanA;
-    d.position.set(xPos, Math.cos(a) * rMid, Math.sin(a) * rMid);
-    d.rotation.set(a, 0, 0);
-    d.updateMatrix();
-    bInst.setMatrixAt(i, d.matrix);
-    if (sInst) {
-      d.position.set(xPos + 0.013, Math.cos(a) * (rMid + 0.004), Math.sin(a) * (rMid + 0.004));
-      d.updateMatrix();
-      sInst.setMatrixAt(i, d.matrix);
+    const bg = boltGeo.clone();
+    bg.rotateX(a);
+    bg.translate(xPos, Math.cos(a) * rMid, Math.sin(a) * rMid);
+    boltParts.push(bg);
+
+    if (stripeMat) {
+      const sg = sGeo.clone();
+      sg.rotateX(a);
+      sg.translate(xPos + 0.013, Math.cos(a) * (rMid + 0.004), Math.sin(a) * (rMid + 0.004));
+      stripeParts.push(sg);
     }
   }
-  bInst.instanceMatrix.needsUpdate = true;
-  grp.add(bInst);
-  if (sInst) {
-    sInst.instanceMatrix.needsUpdate = true;
-    grp.add(sInst);
+  boltGeo.dispose();
+  sGeo.dispose();
+
+  const mergedBolts = safeMergeGeometries(boltParts);
+  for (const g of boltParts) g.dispose();
+  if (mergedBolts) grp.add(new THREE.Mesh(mergedBolts, boltMat));
+
+  if (stripeMat && stripeParts.length > 0) {
+    const mergedStripes = safeMergeGeometries(stripeParts);
+    for (const g of stripeParts) g.dispose();
+    if (mergedStripes) grp.add(new THREE.Mesh(mergedStripes, stripeMat));
   }
   return grp;
 }
 
 /**
- * Builds a routed aerospace fluid/bleed pipe along 3D CatmullRom control points
- * with optional sinusoidal corrugated metallic expansion bellows & Marmon V-band clamps.
+ * Builds a routed aerospace fluid/bleed pipe along 3D CatmullRom control points using
+ * Bishop Parallel-Transport Frames (zero Frenet twist flips) with continuous analytical
+ * sinusoidal corrugated expansion bellows r(u) = r0 + A*sin(2*PI*N*u) and merged Marmon V-band clamps.
  */
 export function createRoutedPipe(
   points: THREE.Vector3[],
@@ -598,42 +693,54 @@ export function createRoutedPipe(
   material: THREE.Material,
   clampMat: THREE.Material,
   meta: CadMetadata,
-  opts?: { bellowsAtU?: number[]; clampsAtU?: number[] },
+  opts?: { bellowsAtU?: number[]; clampsAtU?: number[]; tubularSegs?: number; radialSegs?: number },
 ): THREE.Group {
   const grp = new THREE.Group();
   const curve = new THREE.CatmullRomCurve3(points);
-  const tubeGeo = new THREE.TubeGeometry(curve, Math.max(20, points.length * 10), radius, 10, false);
+  const hasBellows = Boolean(opts?.bellowsAtU && opts.bellowsAtU.length > 0);
+  const tSegs = opts?.tubularSegs ?? (hasBellows ? Math.max(56, points.length * 16) : Math.max(24, points.length * 10));
+  const rSegs = opts?.radialSegs ?? 12;
+
+  const radiusFn = hasBellows
+    ? (u: number) => {
+        let r = radius;
+        for (const uCenter of opts!.bellowsAtU!) {
+          const dist = Math.abs(u - uCenter);
+          if (dist < 0.085) {
+            const env = Math.cos((dist / 0.085) * Math.PI * 0.5);
+            r += radius * 0.36 * env * (0.55 + 0.45 * Math.sin(u * Math.PI * 2 * 38));
+          }
+        }
+        return r;
+      }
+    : radius;
+
+  const tubeGeo = createBishopTubeGeo(curve, radiusFn, tSegs, rSegs, false);
   grp.add(tagCad(new THREE.Mesh(tubeGeo, material), meta));
 
-  const up = new THREE.Vector3(0, 1, 0);
-  if (opts?.clampsAtU) {
-    const clampGeo = new THREE.TorusGeometry(radius * 1.38, radius * 0.34, 8, 14);
+  if (opts?.clampsAtU && opts.clampsAtU.length > 0) {
+    const clampParts: THREE.BufferGeometry[] = [];
+    const zAxis = new THREE.Vector3(0, 0, 1);
+    const q = new THREE.Quaternion();
+    const m = new THREE.Matrix4();
+    const s = new THREE.Vector3(1, 1, 1);
+    const baseClamp = new THREE.TorusGeometry(radius * 1.38, radius * 0.34, 8, 16);
+
     for (const u of opts.clampsAtU) {
-      const p = curve.getPoint(u);
-      const t = curve.getTangent(u).normalize();
-      const c = new THREE.Mesh(clampGeo, clampMat);
-      c.position.copy(p);
-      c.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), t);
-      grp.add(c);
+      const p = curve.getPointAt(THREE.MathUtils.clamp(u, 0.02, 0.98));
+      const t = curve.getTangentAt(THREE.MathUtils.clamp(u, 0.02, 0.98)).normalize();
+      q.setFromUnitVectors(zAxis, t);
+      m.compose(p, q, s);
+      const cg = baseClamp.clone();
+      cg.applyMatrix4(m);
+      clampParts.push(cg);
     }
+    baseClamp.dispose();
+
+    const mergedClamps = safeMergeGeometries(clampParts);
+    for (const cg of clampParts) cg.dispose();
+    if (mergedClamps) grp.add(new THREE.Mesh(mergedClamps, clampMat));
   }
 
-  if (opts?.bellowsAtU) {
-    // Sinusoidal corrugated metallic expansion bellows rings
-    const ringGeo = new THREE.TorusGeometry(radius * 1.48, radius * 0.24, 6, 16);
-    for (const uCenter of opts.bellowsAtU) {
-      for (let k = -3; k <= 3; k++) {
-        const u = Math.max(0.04, Math.min(0.96, uCenter + k * 0.022));
-        const p = curve.getPoint(u);
-        const t = curve.getTangent(u).normalize();
-        const rMesh = new THREE.Mesh(ringGeo, material);
-        rMesh.position.copy(p);
-        rMesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), t);
-        rMesh.scale.setScalar(1.0 + 0.14 * Math.sin(k * 1.8));
-        grp.add(rMesh);
-      }
-    }
-  }
-  void up;
   return grp;
 }

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import type { ViewMode } from '../config/state';
-import type { TurbofanPhysicsEngine } from '../physics/TurbofanPhysicsEngine';
+import type { BorescopePortKey } from '../config/constants';
+import type { StudioTheme, ViewMode } from '../config/state';
+import type { EngineMode, TurbofanPhysicsEngine } from '../physics/TurbofanPhysicsEngine';
 
 export interface FilmShot {
   id: number;
@@ -9,183 +10,1216 @@ export interface FilmShot {
   subtitle: string;
   startSec: number;
   endSec: number;
-  camStart: [number, number, number];
-  camEnd: [number, number, number];
-  targetStart: [number, number, number];
-  targetEnd: [number, number, number];
-  fov?: number;
-  dofFocus?: number;
-  dofAperture?: number;
+  /** 3–5 3D world-space camera rail waypoints (centripetal CatmullRomCurve3) */
+  posWaypoints: Array<[number, number, number]>;
+  /** 3–5 3D world-space lookAt rail waypoints (centripetal CatmullRomCurve3) */
+  targetWaypoints: Array<[number, number, number]>;
+  fovStart: number;
+  fovEnd: number;
+  /** Optional smooth Dutch roll angle in degrees */
+  rollStartDeg?: number;
+  rollEndDeg?: number;
+  /** Enables true optical Vertigo Dolly-Zoom coupling between FOV & distance */
+  dollyZoom?: boolean;
+  /** Optional thrust vibration multiplier (defaults to 1.0) */
+  shakeScale?: number;
+  /** Fade from black at shot start (0..1 fraction of shot duration) */
+  fadeInFrac?: number;
+  /** Fade to black at shot end (0..1 fraction of shot duration) */
+  fadeOutFrac?: number;
+
+  // Engine, CAD & Optics Cues
+  engineMode?: EngineMode;
+  throttleStart?: number;
+  throttleEnd?: number;
+  timeScaleStart?: number;
+  timeScaleEnd?: number;
   viewMode?: ViewMode;
   cutWidthDeg?: number;
-  throttle?: number;
+  studioTheme?: StudioTheme;
   afterburner?: boolean;
   reverser?: boolean;
-  sparkTest?: boolean;
+  continuousIgn?: boolean;
+  triggerSparks?: boolean;
+  triggerSurge?: boolean;
   cfdSmoke?: boolean;
+  schlieren?: boolean;
   flir?: boolean;
+  borescopePort?: BorescopePortKey | null;
+  vectors?: boolean;
   explode?: number;
-  timeScale?: number;
+  dofFocus?: number;
+  dofAperture?: number;
 }
-
-/**
- * 105-Second 28-Shot IMAX Film Choreography across Acts I–VI.
- */
-export const FILM_SHOTS: FilmShot[] = [
-  // ACT I — PROLOGUE & COLD SECTION (0-20s)
-  { id: 1, act: 'ACT I', title: 'ECLIPSE PROLOGUE', subtitle: '20 DEG MACRO // CARBON SCIMITAR FAN', startSec: 0, endSec: 4, camStart: [-3.4, 0.35, 2.8], camEnd: [-2.6, 0.15, 2.2], targetStart: [-1.4, 0, 0], targetEnd: [-1.25, 0, 0], viewMode: 'cutaway', cutWidthDeg: 115, throttle: 0.45, dofFocus: 2.9, dofAperture: 2.2 },
-  { id: 2, act: 'ACT I', title: 'NACA-1 HEATED LIP', subtitle: 'TAI PICCOLO ANTI-ICE // ACOUSTIC HONEYCOMB', startSec: 4, endSec: 7.5, camStart: [-2.7, 0.65, 1.9], camEnd: [-1.9, 0.45, 2.1], targetStart: [-1.8, 0.25, 0], targetEnd: [-1.4, 0.1, 0], throttle: 0.55 },
-  { id: 3, act: 'ACT I', title: '24 WIDE-CHORD CDA BLADES', subtitle: '2x2 TWILL CFRP // TITANIUM LEADING EDGE', startSec: 7.5, endSec: 11.5, camStart: [-2.2, -0.1, 1.75], camEnd: [-1.6, 0.35, 1.95], targetStart: [-1.25, 0.1, 0], targetEnd: [-1.1, 0.05, 0], throttle: 0.62, timeScale: 0.25 },
-  { id: 4, act: 'ACT I', title: '44 BYPASS OGVS & SPLITTER', subtitle: '8.0:1 HIGH-BYPASS FLOW DIVIDER', startSec: 11.5, endSec: 15.5, camStart: [-1.4, 0.55, 1.95], camEnd: [-0.85, 0.48, 1.85], targetStart: [-0.85, 0.1, 0], targetEnd: [-0.65, 0.08, 0], throttle: 0.65, timeScale: 1.0 },
-  { id: 5, act: 'ACT I', title: '3-STAGE LPC & 12 VBV DOORS', subtitle: '8-STRUT CAST TITANIUM INTERMEDIATE CASE', startSec: 15.5, endSec: 20, camStart: [-1.05, 0.45, 1.75], camEnd: [-0.55, 0.52, 1.7], targetStart: [-0.62, 0.06, 0], targetEnd: [-0.42, 0.04, 0], throttle: 0.52 },
-
-  // ACT II — HIGH-PRESSURE COMPRESSOR & AGB GEAR TRAIN (20-38s)
-  { id: 6, act: 'ACT II', title: '10-STAGE HPC BLISKS', subtitle: '45.0:1 OPR // LIVE PITCHING STAGE 1-5 VSV', startSec: 20, endSec: 24, camStart: [-0.35, 0.42, 1.55], camEnd: [0.35, 0.38, 1.48], targetStart: [0.0, 0.05, 0], targetEnd: [0.25, 0.05, 0], throttle: 0.72 },
-  { id: 7, act: 'ACT II', title: 'ARTICULATED VSV LINKAGES', subtitle: 'INSTANCED CLEVIS LEVERS & TORQUE-STRIPE FLANGES', startSec: 24, endSec: 28, camStart: [0.15, 0.62, 1.35], camEnd: [0.45, 0.48, 1.25], targetStart: [0.12, 0.12, 0], targetEnd: [0.28, 0.08, 0], throttle: 0.32 },
-  { id: 8, act: 'ACT II', title: 'RADIAL TOWER & AGB TRAIN', subtitle: '6-GEAR METRIC m=4.4mm INVOLUTE SPUR TRAIN', startSec: 28, endSec: 33, camStart: [-0.55, -0.95, 1.45], camEnd: [-0.35, -0.82, 1.32], targetStart: [-0.58, -0.88, 0], targetEnd: [-0.52, -0.86, 0], throttle: 0.68 },
-  { id: 9, act: 'ACT II', title: '6 WINDOWED EPICYCLIC BEARINGS', subtitle: 'COAXIAL N1/N2 SHAFTS // BRONZE CAGES', startSec: 33, endSec: 38, camStart: [-0.25, 0.15, 1.55], camEnd: [0.55, 0.18, 1.52], targetStart: [0.0, 0, 0], targetEnd: [0.42, 0, 0], throttle: 0.74 },
-
-  // ACT III — 20kV IGNITION, PRESSURIZED FUEL SPRAY & CONTINUOUS FIRE (38-60s)
-  { id: 10, act: 'ACT III', title: 'DUAL-ORIFICE AIRSPRAY ATOMIZERS', subtitle: '24 SWIRL CUPS // 45 DEG PILOT + 72 DEG MAIN CONES', startSec: 38, endSec: 42.5, camStart: [0.68, 0.18, 1.24], camEnd: [0.95, 0.06, 1.16], targetStart: [0.82, 0.04, 0.05], targetEnd: [0.92, 0.02, 0.04], throttle: 0.78, sparkTest: true, timeScale: 0.35 },
-  { id: 11, act: 'ACT III', title: '20,000V PLASMA ARC LIGHT-OFF', subtitle: '4x CNC SPARK IGNITERS // 360 DEG IGNITION WAVE', startSec: 42.5, endSec: 47, camStart: [0.92, -0.08, 1.12], camEnd: [1.14, 0.12, 1.18], targetStart: [0.88, 0.05, 0.06], targetEnd: [1.0, 0.02, 0.04], throttle: 0.88, sparkTest: true, timeScale: 0.15 },
-  { id: 12, act: 'ACT III', title: 'CONTINUOUS CORE-TO-TURBINE FIRE', subtitle: 'BACKSIDE DEPTH-OCCLUDED PLASMA THROUGH HPT & LPT', startSec: 47, endSec: 52, camStart: [1.05, 0.16, 1.48], camEnd: [1.72, 0.22, 1.54], targetStart: [1.15, 0.02, 0], targetEnd: [1.58, 0.02, 0], throttle: 0.94, timeScale: 1.0 },
-  { id: 13, act: 'ACT III', title: 'SINGLE-CRYSTAL FILM-COOLED HPT', subtitle: 'EXPOSED STAGE-1 NGV SERPENTINE COOLING PASSAGE', startSec: 52, endSec: 56, camStart: [1.18, 0.24, 1.18], camEnd: [1.46, 0.18, 1.24], targetStart: [1.26, 0.06, 0], targetEnd: [1.38, 0.04, 0], throttle: 0.96 },
-  { id: 14, act: 'ACT III', title: '5-STAGE Z-SHROUD LPT & 7 ACC RINGS', subtitle: '10 RADIAL EGT THERMOCOUPLE PROBES', startSec: 56, endSec: 60, camStart: [1.62, 0.38, 1.56], camEnd: [2.14, 0.34, 1.62], targetStart: [1.74, 0.02, 0], targetEnd: [1.96, 0.02, 0], throttle: 0.92 },
-
-  // ACT IV — STAGED AFTERBURNER & SUPERSONIC MACH DIAMONDS (60-76s)
-  { id: 15, act: 'ACT IV', title: '16-LOBE MIXER & V-GUTTER RINGS', subtitle: '12 RADIAL AUGMENTOR FUEL SPRAYBARS', startSec: 60, endSec: 64, camStart: [2.22, 0.34, 1.62], camEnd: [2.75, 0.28, 1.72], targetStart: [2.35, 0, 0], targetEnd: [2.58, 0, 0], throttle: 0.96, afterburner: true },
-  { id: 16, act: 'ACT IV', title: 'STAGED AFTERBURNER ZONE 5', subtitle: '18-PETAL VARIABLE IRIS A8 EXPANSION', startSec: 64, endSec: 68, camStart: [3.25, 0.42, 2.25], camEnd: [4.25, 0.52, 2.65], targetStart: [2.85, 0, 0], targetEnd: [3.45, 0, 0], throttle: 1.0, afterburner: true },
-  { id: 17, act: 'ACT IV', title: '8 STANDING MACH DIAMONDS', subtitle: '56-STEP BEER-LAMBERT SUPERSONIC PLUME', startSec: 68, endSec: 72, camStart: [4.85, 0.68, 3.15], camEnd: [5.45, 0.32, 2.45], targetStart: [3.5, 0, 0], targetEnd: [3.95, 0, 0], throttle: 1.0, afterburner: true },
-  { id: 18, act: 'ACT IV', title: 'FULL THRUST PROFILE', subtitle: 'CONTINUOUS COMBUSTOR-TO-MACH PLASMA STREAM', startSec: 72, endSec: 76, camStart: [1.65, 0.65, 4.95], camEnd: [0.45, 0.72, 5.15], targetStart: [1.1, 0, 0], targetEnd: [0.65, 0, 0], throttle: 1.0, afterburner: true },
-
-  // ACT V — DIAGNOSTICS: FLIR, CFD WIND TUNNEL & CASCADE REVERSER (76-94s)
-  { id: 19, act: 'ACT V', title: 'FLIR IRONBOW THERMAL IR', subtitle: 'LWIR 8-14 UM // LIVE BLACKBODY SIGNATURE', startSec: 76, endSec: 80, camStart: [0.95, 0.58, 4.45], camEnd: [1.95, 0.48, 4.15], targetStart: [0.85, 0, 0], targetEnd: [1.35, 0, 0], throttle: 0.9, afterburner: false, flir: true },
-  { id: 20, act: 'ACT V', title: '96-RIBBON CFD WIND TUNNEL', subtitle: 'WALL-CONTAINED NASA SMOKE STREAMLINES', startSec: 80, endSec: 84, camStart: [-0.85, 0.85, 4.85], camEnd: [0.55, 0.72, 4.75], targetStart: [0.2, 0, 0], targetEnd: [0.4, 0, 0], throttle: 0.82, flir: false, cfdSmoke: true },
-  { id: 21, act: 'ACT V', title: 'CASCADE THRUST REVERSER', subtitle: 'TRANSLATING COWL +0.56m // 108 TURNING VANES', startSec: 84, endSec: 88, camStart: [1.15, 0.68, 3.35], camEnd: [0.45, 0.55, 3.15], targetStart: [0.55, 0, 0], targetEnd: [0.35, 0, 0], throttle: 0.72, reverser: true, cfdSmoke: true },
-  { id: 22, act: 'ACT V', title: '45 DEG FORWARD DEFLECTION', subtitle: '12 FOLDING 68 DEG BLOCKER DOORS', startSec: 88, endSec: 91, camStart: [-0.65, 0.48, 3.25], camEnd: [0.25, 0.82, 3.55], targetStart: [0.25, 0, 0], targetEnd: [0.3, 0, 0], throttle: 0.72, reverser: true, cfdSmoke: true },
-  { id: 23, act: 'ACT V', title: 'GLASS X-RAY TRANSPARENCY', subtitle: 'FULL INTERNAL COAXIAL ARCHITECTURE', startSec: 91, endSec: 94, camStart: [0.4, 0.65, 4.6], camEnd: [1.4, 0.55, 4.4], targetStart: [0.35, 0, 0], targetEnd: [0.65, 0, 0], viewMode: 'xray', reverser: false, cfdSmoke: false, throttle: 0.84 },
-
-  // ACT VI — EXPLODED TEARDOWN & HERO FINALE (94-105s)
-  { id: 24, act: 'ACT VI', title: 'MODULAR AXIAL TEARDOWN', subtitle: '12 INDEPENDENT PROPULSION SUB-ASSEMBLIES', startSec: 94, endSec: 97, camStart: [0.6, 0.95, 5.8], camEnd: [0.8, 1.15, 6.4], targetStart: [0.45, 0, 0], targetEnd: [0.55, 0, 0], viewMode: 'cutaway', cutWidthDeg: 115, explode: 0.88, throttle: 0.65 },
-  { id: 25, act: 'ACT VI', title: 'PRECISION RE-INTEGRATION', subtitle: 'TORQUE-STRIPE FLANGES & SEAL LOCK', startSec: 97, endSec: 99.5, camStart: [0.8, 1.1, 6.2], camEnd: [0.55, 0.68, 4.95], targetStart: [0.55, 0, 0], targetEnd: [0.4, 0, 0], explode: 0.0, throttle: 0.82 },
-  { id: 26, act: 'ACT VI', title: '58 DEG MAINTENANCE COWLS', subtitle: 'WING PYLON MOUNTS & SERVICING ACCESS', startSec: 99.5, endSec: 101.5, camStart: [-1.45, 0.72, 4.45], camEnd: [-0.35, 0.62, 4.55], targetStart: [0.1, 0.1, 0], targetEnd: [0.25, 0.05, 0], viewMode: 'cowls', throttle: 0.55 },
-  { id: 27, act: 'ACT VI', title: 'WIDE CUTAWAY MASTER', subtitle: '160 DEG OPEN SECTOR // LIVE COMBUSTION', startSec: 101.5, endSec: 103.5, camStart: [0.35, 0.48, 4.65], camEnd: [1.15, 0.42, 4.55], targetStart: [0.55, 0, 0], targetEnd: [0.75, 0, 0], viewMode: 'cutaway', cutWidthDeg: 155, throttle: 0.92, afterburner: true },
-  { id: 28, act: 'ACT VI', title: 'STF-477 V11 TITAN', subtitle: 'MODULAR TWIN-SPOOL DIGITAL TWIN', startSec: 103.5, endSec: 105.0, camStart: [1.15, 0.42, 4.55], camEnd: [0.42, 0.56, 5.25], targetStart: [0.75, 0, 0], targetEnd: [0.45, 0, 0], viewMode: 'cutaway', cutWidthDeg: 115, throttle: 0.88, afterburner: false },
-];
 
 export const FILM_TOTAL_DURATION = 105.0;
 
+/**
+ * 28-Shot / 6-Act / 105-Second IMAX Director Choreography
+ * Every camera waypoint is strictly positioned outside physical casings (except Borescope Shot 19)
+ * with sweeping multi-point centripetal Catmull-Rom rails.
+ */
+export const FILM_SHOTS: FilmShot[] = [
+  // ================= ACT I (0.0 – 14.5s): COLD HARDWARE REVEAL =================
+  {
+    id: 1,
+    act: 'ACT I // PROLOGUE',
+    title: 'ECLIPSE PROLOGUE — SCIMITAR CARBON MACRO',
+    subtitle: '22 DEG MACRO // VON KARMAN SPINNER & 3D CARBON TWILL BLADES',
+    startSec: 0.0,
+    endSec: 3.8,
+    posWaypoints: [
+      [-3.15, 0.25, 2.35],
+      [-2.85, 0.34, 2.10],
+      [-2.52, 0.42, 1.85],
+    ],
+    targetWaypoints: [
+      [-1.32, 0.14, 0.10],
+      [-1.18, 0.22, 0.18],
+      [-1.08, 0.28, 0.22],
+    ],
+    fovStart: 22,
+    fovEnd: 24,
+    rollStartDeg: -1.5,
+    rollEndDeg: 0.0,
+    fadeInFrac: 0.38,
+    shakeScale: 0.15,
+    engineMode: 'OFF',
+    throttleStart: 0.0,
+    throttleEnd: 0.0,
+    timeScaleStart: 1.0,
+    timeScaleEnd: 1.0,
+    viewMode: 'cutaway',
+    cutWidthDeg: 115,
+    studioTheme: 'imax',
+    afterburner: false,
+    reverser: false,
+    continuousIgn: false,
+    cfdSmoke: false,
+    schlieren: false,
+    flir: false,
+    borescopePort: null,
+    vectors: false,
+    explode: 0,
+    dofFocus: 2.3,
+    dofAperture: 2.0,
+  },
+  {
+    id: 2,
+    act: 'ACT I // PROLOGUE',
+    title: 'NACA-1 ANTI-ICE LIP & T12 PITOT RAKE',
+    subtitle: 'POLISHED AL 2024 LIP // TAI PICCOLO RING & 5-PORT PT2 RAKE',
+    startSec: 3.8,
+    endSec: 7.2,
+    posWaypoints: [
+      [-3.45, 0.55, 2.55],
+      [-2.75, 0.48, 3.05],
+      [-2.15, 0.26, 3.15],
+    ],
+    targetWaypoints: [
+      [-1.92, 0.28, 0.15],
+      [-1.84, 0.08, 0.12],
+      [-1.68, -0.22, 0.28],
+    ],
+    fovStart: 30,
+    fovEnd: 28,
+    shakeScale: 0.1,
+    engineMode: 'OFF',
+    viewMode: 'nacelle',
+    cutWidthDeg: 0,
+    studioTheme: 'obsidian',
+    dofFocus: 3.2,
+    dofAperture: 2.8,
+  },
+  {
+    id: 3,
+    act: 'ACT I // PROLOGUE',
+    title: '58 DEG HINGED C-DUCT COWLS OPEN',
+    subtitle: 'HYDRAULIC HOLD-OPEN STRUTS // FULL CORE & FADEC ACCESS',
+    startSec: 7.2,
+    endSec: 11.2,
+    posWaypoints: [
+      [-0.85, 0.72, 5.25],
+      [0.15, 0.92, 5.45],
+      [1.05, 0.78, 5.15],
+    ],
+    targetWaypoints: [
+      [-0.15, 0.15, 0.0],
+      [0.10, 0.12, 0.0],
+      [0.25, 0.08, 0.0],
+    ],
+    fovStart: 36,
+    fovEnd: 34,
+    shakeScale: 0.1,
+    engineMode: 'OFF',
+    viewMode: 'cowls',
+    cutWidthDeg: 0,
+    studioTheme: 'obsidian',
+    dofFocus: 5.3,
+    dofAperture: 4.0,
+  },
+  {
+    id: 4,
+    act: 'ACT I // PROLOGUE',
+    title: 'NASA STF-477 DATA PLATE -> 115 DEG CUTAWAY',
+    subtitle: 'LOCKWIRED TITANIUM SPEC PLATE // CHAMFERED CAD SECTION REVEAL',
+    startSec: 11.2,
+    endSec: 14.5,
+    posWaypoints: [
+      [-1.15, -0.18, 2.38],
+      [-0.78, 0.16, 3.15],
+      [-0.20, 0.58, 4.45],
+    ],
+    targetWaypoints: [
+      [-0.92, -0.22, 1.24],
+      [-0.42, -0.04, 0.45],
+      [0.18, 0.0, 0.0],
+    ],
+    fovStart: 24,
+    fovEnd: 34,
+    shakeScale: 0.1,
+    engineMode: 'OFF',
+    viewMode: 'cutaway',
+    cutWidthDeg: 115,
+    studioTheme: 'obsidian',
+    dofFocus: 2.8,
+    dofAperture: 2.8,
+  },
+
+  // ================= ACT II (14.5 – 28.0s): MECHANICAL STARTUP SEQUENCE =================
+  {
+    id: 5,
+    act: 'ACT II // STARTUP',
+    title: '6-GEAR INVOLUTE AGB & LOG-SPIRAL ATS',
+    subtitle: '45 PSI PNEUMATIC STARTER ENGAGED // M=4.4MM LIGHTENED SPUR TRAIN',
+    startSec: 14.5,
+    endSec: 17.5,
+    posWaypoints: [
+      [-1.38, -0.92, 1.38],
+      [-1.12, -0.88, 1.18],
+      [-0.88, -0.98, 1.06],
+    ],
+    targetWaypoints: [
+      [-0.36, -0.94, 0.02],
+      [-0.34, -0.95, 0.0],
+      [-0.28, -0.95, -0.02],
+    ],
+    fovStart: 28,
+    fovEnd: 26,
+    engineMode: 'START',
+    throttleStart: 0.05,
+    throttleEnd: 0.08,
+    timeScaleStart: 1.0,
+    timeScaleEnd: 1.0,
+    viewMode: 'cutaway',
+    cutWidthDeg: 130,
+    studioTheme: 'obsidian',
+    dofFocus: 1.5,
+    dofAperture: 2.2,
+  },
+  {
+    id: 6,
+    act: 'ACT II // STARTUP',
+    title: 'NO. 3 ANALYTIC CHROME BALL BEARING',
+    subtitle: 'SILVER-PLATED BRONZE CAGE (0.44X SPOOL) // 65 PSI OIL JETS',
+    startSec: 17.5,
+    endSec: 20.0,
+    posWaypoints: [
+      [-0.55, 0.24, 1.32],
+      [-0.22, 0.18, 1.18],
+      [0.08, 0.14, 1.24],
+    ],
+    targetWaypoints: [
+      [-0.18, 0.04, 0.18],
+      [-0.18, 0.02, 0.16],
+      [-0.18, 0.02, 0.16],
+    ],
+    fovStart: 24,
+    fovEnd: 22,
+    engineMode: 'START',
+    viewMode: 'cutaway',
+    cutWidthDeg: 145,
+    dofFocus: 1.25,
+    dofAperture: 2.0,
+  },
+  {
+    id: 7,
+    act: 'ACT II // STARTUP',
+    title: '90 DEG SPIRAL BEVEL TOWER DRIVE',
+    subtitle: 'N2 CORE POWER TAKE-OFF DOWN 6-O-CLOCK INTERCASE STRUT',
+    startSec: 20.0,
+    endSec: 22.1,
+    posWaypoints: [
+      [-0.95, -0.35, 1.38],
+      [-0.86, -0.58, 1.28],
+      [-0.76, -0.78, 1.24],
+    ],
+    targetWaypoints: [
+      [-0.28, -0.22, 0.0],
+      [-0.28, -0.52, 0.0],
+      [-0.28, -0.78, 0.0],
+    ],
+    fovStart: 27,
+    fovEnd: 26,
+    engineMode: 'START',
+    viewMode: 'cutaway',
+    cutWidthDeg: 135,
+    dofFocus: 1.35,
+    dofAperture: 2.4,
+  },
+  {
+    id: 8,
+    act: 'ACT II // STARTUP',
+    title: 'LIVE 5-STAGE HPC VSV MECHANISM',
+    subtitle: '5 UNISON RINGS // 160 SPHERICAL ROD-ENDS & HYDRAULIC ACTUATORS',
+    startSec: 22.1,
+    endSec: 24.1,
+    posWaypoints: [
+      [-0.25, 0.56, 1.62],
+      [0.18, 0.42, 1.48],
+      [0.58, 0.34, 1.56],
+    ],
+    targetWaypoints: [
+      [0.05, 0.14, 0.44],
+      [0.18, 0.10, 0.46],
+      [0.28, 0.08, 0.44],
+    ],
+    fovStart: 28,
+    fovEnd: 26,
+    engineMode: 'START',
+    throttleStart: 0.15,
+    throttleEnd: 0.72,
+    viewMode: 'cutaway',
+    cutWidthDeg: 120,
+    dofFocus: 1.45,
+    dofAperture: 2.4,
+  },
+  {
+    id: 9,
+    act: 'ACT II // STARTUP',
+    title: '12 ARTICULATED VBV SURGE DOORS',
+    subtitle: 'SYNCHRONIZED MASTER RING // BYPASS DISCHARGE CHUTES & LVDTS',
+    startSec: 24.1,
+    endSec: 26.0,
+    posWaypoints: [
+      [-0.82, 0.68, 1.75],
+      [-0.44, 0.54, 1.58],
+      [-0.14, 0.46, 1.65],
+    ],
+    targetWaypoints: [
+      [-0.36, 0.22, 0.48],
+      [-0.34, 0.24, 0.52],
+      [-0.34, 0.20, 0.50],
+    ],
+    fovStart: 27,
+    fovEnd: 26,
+    engineMode: 'START',
+    throttleStart: 0.10,
+    throttleEnd: 0.10,
+    viewMode: 'cutaway',
+    cutWidthDeg: 115,
+    dofFocus: 1.5,
+    dofAperture: 2.4,
+  },
+  {
+    id: 10,
+    act: 'ACT II // STARTUP',
+    title: 'HERO SPARK PLUG #1 & FUEL MIST PRIMING',
+    subtitle: '24 BISHOP J-TUBES // DUAL-ORIFICE 65-BAR PILOT ATOMIZATION',
+    startSec: 26.0,
+    endSec: 28.0,
+    posWaypoints: [
+      [0.42, 0.14, 1.52],
+      [0.62, 0.04, 1.32],
+      [0.74, -0.06, 1.18],
+    ],
+    targetWaypoints: [
+      [0.78, -0.22, 0.34],
+      [0.82, -0.26, 0.36],
+      [0.84, -0.28, 0.36],
+    ],
+    fovStart: 26,
+    fovEnd: 22,
+    engineMode: 'START',
+    throttleStart: 0.12,
+    throttleEnd: 0.22,
+    viewMode: 'cutaway',
+    cutWidthDeg: 135,
+    dofFocus: 1.1,
+    dofAperture: 2.0,
+  },
+
+  // ================= ACT III (28.0 – 43.5s): 20,000V PLASMA IGNITION & LIGHT-OFF =================
+  {
+    id: 11,
+    act: 'ACT III // IGNITION',
+    title: '20,000V 3D TUBULAR PLASMA LIGHTNING',
+    subtitle: '0.03X PHANTOM 1000 FPS // AL2O3 CERAMIC PLUG & FRACTAL ARC',
+    startSec: 28.0,
+    endSec: 33.8,
+    posWaypoints: [
+      [0.64, -0.06, 1.12],
+      [0.76, -0.14, 0.98],
+      [0.92, -0.18, 1.06],
+    ],
+    targetWaypoints: [
+      [0.84, -0.27, 0.32],
+      [0.84, -0.28, 0.30],
+      [0.86, -0.26, 0.28],
+    ],
+    fovStart: 21,
+    fovEnd: 23,
+    rollStartDeg: 0.0,
+    rollEndDeg: -2.0,
+    shakeScale: 0.45,
+    engineMode: 'COMBUSTION',
+    throttleStart: 0.32,
+    throttleEnd: 0.48,
+    timeScaleStart: 0.03,
+    timeScaleEnd: 0.03,
+    continuousIgn: true,
+    triggerSparks: true,
+    viewMode: 'cutaway',
+    cutWidthDeg: 140,
+    studioTheme: 'imax',
+    dofFocus: 0.92,
+    dofAperture: 1.8,
+  },
+  {
+    id: 12,
+    act: 'ACT III // IGNITION',
+    title: '360 DEG COMBUSTOR WAVE -> HPT/LPT PULL',
+    subtitle: '0.06X -> 0.14X // CONTINUOUS 2,100 K GAS STREAM ACROSS TURBINES',
+    startSec: 33.8,
+    endSec: 39.2,
+    posWaypoints: [
+      [0.82, 0.16, 1.48],
+      [1.24, 0.26, 1.98],
+      [1.76, 0.34, 2.55],
+    ],
+    targetWaypoints: [
+      [0.95, 0.02, 0.15],
+      [1.36, 0.0, 0.10],
+      [1.82, 0.0, 0.05],
+    ],
+    fovStart: 27,
+    fovEnd: 33,
+    shakeScale: 0.85,
+    engineMode: 'COMBUSTION',
+    throttleStart: 0.55,
+    throttleEnd: 0.88,
+    timeScaleStart: 0.06,
+    timeScaleEnd: 0.14,
+    continuousIgn: false,
+    viewMode: 'cutaway',
+    cutWidthDeg: 135,
+    studioTheme: 'imax',
+    dofFocus: 2.1,
+    dofAperture: 2.4,
+  },
+  {
+    id: 13,
+    act: 'ACT III // IGNITION',
+    title: 'SMASH CUT TO 1.00X TOGA FULL POWER',
+    subtitle: '380 KN TAKEOFF THRUST // 45:1 OPR & STAGED AFTERBURNER ENGAGED',
+    startSec: 39.2,
+    endSec: 43.5,
+    posWaypoints: [
+      [-1.55, 0.62, 5.65],
+      [0.45, 0.84, 5.85],
+      [2.15, 0.58, 5.25],
+    ],
+    targetWaypoints: [
+      [0.35, 0.0, 0.0],
+      [0.85, 0.0, 0.0],
+      [1.55, 0.0, 0.0],
+    ],
+    fovStart: 36,
+    fovEnd: 38,
+    shakeScale: 1.25,
+    engineMode: 'COMBUSTION',
+    throttleStart: 1.0,
+    throttleEnd: 1.0,
+    timeScaleStart: 1.0,
+    timeScaleEnd: 1.0,
+    afterburner: true,
+    viewMode: 'cutaway',
+    cutWidthDeg: 115,
+    studioTheme: 'obsidian',
+    dofFocus: 5.5,
+    dofAperture: 4.5,
+  },
+
+  // ================= ACT IV (43.5 – 67.5s): SUPERSONIC MACH, SURGE, FLIR & BORESCOPE =================
+  {
+    id: 14,
+    act: 'ACT IV // AFTERBURNER',
+    title: 'SNORRICAM 18-PETAL IRIDESCENT IRIS FLARE',
+    subtitle: '6 HYDRAULIC SYNC RAMS // VARIABLE A8 THROAT & DUAL V-GUTTERS',
+    startSec: 43.5,
+    endSec: 47.5,
+    posWaypoints: [
+      [2.55, 0.42, 2.08],
+      [3.12, 0.24, 1.86],
+      [3.68, 0.14, 1.72],
+    ],
+    targetWaypoints: [
+      [2.95, 0.0, 0.0],
+      [3.10, 0.0, 0.0],
+      [3.22, 0.0, 0.0],
+    ],
+    fovStart: 34,
+    fovEnd: 31,
+    rollStartDeg: -2.0,
+    rollEndDeg: 3.0,
+    shakeScale: 1.3,
+    engineMode: 'COMBUSTION',
+    throttleStart: 1.0,
+    throttleEnd: 1.0,
+    afterburner: true,
+    viewMode: 'cutaway',
+    cutWidthDeg: 115,
+    studioTheme: 'imax',
+    dofFocus: 2.0,
+    dofAperture: 2.8,
+  },
+  {
+    id: 15,
+    act: 'ACT IV // AFTERBURNER',
+    title: 'VERTIGO DOLLY-ZOOM — 8 MACH DIAMONDS',
+    subtitle: '40 DEG -> 22 DEG OPTICAL DOLLY-ZOOM // PRANDTL-MEYER SHOCK CELL TRAIN',
+    startSec: 47.5,
+    endSec: 52.2,
+    posWaypoints: [
+      [4.55, 0.34, 3.35],
+      [4.70, 0.36, 4.65],
+      [4.85, 0.38, 6.25],
+    ],
+    targetWaypoints: [
+      [4.65, 0.0, 0.0],
+      [4.75, 0.0, 0.0],
+      [4.85, 0.0, 0.0],
+    ],
+    fovStart: 40,
+    fovEnd: 22,
+    dollyZoom: true,
+    shakeScale: 1.1,
+    engineMode: 'COMBUSTION',
+    throttleStart: 1.0,
+    throttleEnd: 1.0,
+    afterburner: true,
+    viewMode: 'cutaway',
+    cutWidthDeg: 115,
+    studioTheme: 'imax',
+    dofFocus: 4.8,
+    dofAperture: 3.6,
+  },
+  {
+    id: 16,
+    act: 'ACT IV // AFTERBURNER',
+    title: 'DOWN-THE-BARREL SUPERSONIC TAILPIPE',
+    subtitle: '+6 DEG DUTCH ROLL // VON KARMAN PLUG & 16-LOBE FORCED MIXER',
+    startSec: 52.2,
+    endSec: 55.6,
+    posWaypoints: [
+      [7.15, 0.72, 1.95],
+      [6.45, 0.56, 1.38],
+      [5.85, 0.42, 0.96],
+    ],
+    targetWaypoints: [
+      [2.65, 0.0, 0.0],
+      [2.50, 0.0, 0.0],
+      [2.35, 0.0, 0.0],
+    ],
+    fovStart: 30,
+    fovEnd: 34,
+    rollStartDeg: 2.0,
+    rollEndDeg: 6.0,
+    shakeScale: 1.35,
+    engineMode: 'COMBUSTION',
+    throttleStart: 1.0,
+    throttleEnd: 1.0,
+    afterburner: true,
+    viewMode: 'cutaway',
+    cutWidthDeg: 115,
+    studioTheme: 'imax',
+    dofFocus: 3.9,
+    dofAperture: 3.2,
+  },
+  {
+    id: 17,
+    act: 'ACT IV // SURGE',
+    title: 'COMPRESSOR SURGE & VBV RECOVERY',
+    subtitle: 'INLET FLASHBACK TRANSIENT // FADEC VBV DUMP & AUTOMATIC RELIGHT',
+    startSec: 55.6,
+    endSec: 59.6,
+    posWaypoints: [
+      [-3.55, 0.52, 2.75],
+      [-2.85, 0.36, 3.25],
+      [-1.75, 0.42, 3.55],
+    ],
+    targetWaypoints: [
+      [-1.18, 0.02, 0.0],
+      [-0.78, 0.0, 0.0],
+      [-0.35, 0.05, 0.15],
+    ],
+    fovStart: 35,
+    fovEnd: 33,
+    rollStartDeg: -3.0,
+    rollEndDeg: 1.0,
+    shakeScale: 1.85,
+    engineMode: 'COMBUSTION',
+    throttleStart: 0.92,
+    throttleEnd: 0.78,
+    afterburner: false,
+    triggerSurge: true,
+    viewMode: 'cutaway',
+    cutWidthDeg: 115,
+    studioTheme: 'obsidian',
+    dofFocus: 3.5,
+    dofAperture: 3.5,
+  },
+  {
+    id: 18,
+    act: 'ACT IV // DIAGNOSTICS',
+    title: 'FLIR IRONBOW THERMAL IR SWEEP',
+    subtitle: 'LWIR 8–14 UM // 15 C INLET TO 1,780 K HPT BLACKBODY GRADIENT',
+    startSec: 59.6,
+    endSec: 63.4,
+    posWaypoints: [
+      [-1.45, 0.65, 5.45],
+      [0.65, 0.78, 5.35],
+      [2.65, 0.55, 5.15],
+    ],
+    targetWaypoints: [
+      [-0.10, 0.0, 0.0],
+      [0.85, 0.0, 0.0],
+      [1.75, 0.0, 0.0],
+    ],
+    fovStart: 35,
+    fovEnd: 35,
+    shakeScale: 0.5,
+    engineMode: 'COMBUSTION',
+    throttleStart: 0.88,
+    throttleEnd: 0.88,
+    afterburner: true,
+    flir: true,
+    viewMode: 'cutaway',
+    cutWidthDeg: 115,
+    studioTheme: 'obsidian',
+    dofFocus: 5.4,
+    dofAperture: 5.6,
+  },
+  {
+    id: 19,
+    act: 'ACT IV // DIAGNOSTICS',
+    title: '3-PORT BORESCOPE — HPT STAGE-1 NGV #1',
+    subtitle: '0.18X SLOW-MO // LED RING & EXPOSED SERPENTINE COOLING CHANNEL',
+    startSec: 63.4,
+    endSec: 67.5,
+    posWaypoints: [
+      [1.23, 0.44, 0.25],
+      [1.24, 0.41, 0.22],
+      [1.24, 0.39, 0.20],
+    ],
+    targetWaypoints: [
+      [1.25, 0.35, 0.07],
+      [1.28, 0.36, 0.06],
+      [1.31, 0.36, 0.05],
+    ],
+    fovStart: 46,
+    fovEnd: 42,
+    shakeScale: 0.2,
+    engineMode: 'COMBUSTION',
+    throttleStart: 0.55,
+    throttleEnd: 0.55,
+    timeScaleStart: 0.18,
+    timeScaleEnd: 0.18,
+    afterburner: false,
+    flir: false,
+    borescopePort: 'hpt',
+    viewMode: 'cutaway',
+    cutWidthDeg: 115,
+    dofFocus: 0.25,
+    dofAperture: 4.0,
+  },
+
+  // ================= ACT V (67.5 – 83.0s): AERODYNAMICS, SCHLIEREN & REVERSE THRUST =================
+  {
+    id: 20,
+    act: 'ACT V // AERODYNAMICS',
+    title: '96 WALL-CONTAINED NASA SMOKE RIBBONS',
+    subtitle: 'LAMINAR INTAKE STREAMLINES // 9.2:1 BYPASS VS CORE COMPRESSION',
+    startSec: 67.5,
+    endSec: 71.8,
+    posWaypoints: [
+      [-2.15, 0.85, 6.25],
+      [0.35, 1.05, 6.45],
+      [2.45, 0.82, 6.15],
+    ],
+    targetWaypoints: [
+      [0.25, 0.0, 0.0],
+      [0.55, 0.0, 0.0],
+      [1.05, 0.0, 0.0],
+    ],
+    fovStart: 36,
+    fovEnd: 36,
+    shakeScale: 0.5,
+    engineMode: 'COMBUSTION',
+    throttleStart: 0.82,
+    throttleEnd: 0.88,
+    timeScaleStart: 1.0,
+    timeScaleEnd: 1.0,
+    afterburner: false,
+    borescopePort: null,
+    cfdSmoke: true,
+    schlieren: false,
+    viewMode: 'cutaway',
+    cutWidthDeg: 115,
+    studioTheme: 'obsidian',
+    dofFocus: 6.4,
+    dofAperture: 5.6,
+  },
+  {
+    id: 21,
+    act: 'ACT V // AERODYNAMICS',
+    title: 'OPTICAL SCHLIEREN SHOCK ARCS',
+    subtitle: 'DENSITY-GRADIENT REFRACTION // SUPERSONIC FAN TIP & EXHAUST SHOCKS',
+    startSec: 71.8,
+    endSec: 75.2,
+    posWaypoints: [
+      [1.65, 0.45, 5.45],
+      [2.85, 0.36, 5.15],
+      [3.95, 0.28, 4.95],
+    ],
+    targetWaypoints: [
+      [2.65, 0.0, 0.0],
+      [3.45, 0.0, 0.0],
+      [4.10, 0.0, 0.0],
+    ],
+    fovStart: 33,
+    fovEnd: 31,
+    shakeScale: 0.7,
+    engineMode: 'COMBUSTION',
+    throttleStart: 0.96,
+    throttleEnd: 1.0,
+    afterburner: true,
+    cfdSmoke: true,
+    schlieren: true,
+    viewMode: 'cutaway',
+    cutWidthDeg: 115,
+    studioTheme: 'obsidian',
+    dofFocus: 5.2,
+    dofAperture: 4.5,
+  },
+  {
+    id: 22,
+    act: 'ACT V // REVERSER',
+    title: '45 DEG CASCADE REVERSE THRUST',
+    subtitle: 'TRANSLATING COWL AFT + 12 FOLDING BLOCKER DOORS // FORWARD DEFLECTION',
+    startSec: 75.2,
+    endSec: 79.4,
+    posWaypoints: [
+      [-1.55, 0.55, 5.15],
+      [-0.25, 0.62, 4.85],
+      [0.85, 0.48, 4.75],
+    ],
+    targetWaypoints: [
+      [0.45, 0.05, 0.0],
+      [0.55, 0.02, 0.0],
+      [0.65, 0.0, 0.0],
+    ],
+    fovStart: 35,
+    fovEnd: 34,
+    shakeScale: 1.15,
+    engineMode: 'COMBUSTION',
+    throttleStart: 0.85,
+    throttleEnd: 0.85,
+    afterburner: false,
+    reverser: true,
+    cfdSmoke: true,
+    schlieren: false,
+    viewMode: 'nacelle',
+    cutWidthDeg: 0,
+    studioTheme: 'obsidian',
+    dofFocus: 4.9,
+    dofAperture: 4.0,
+  },
+  {
+    id: 23,
+    act: 'ACT V // REVERSER',
+    title: 'LOW HERO PASS — REVERSER STOW',
+    subtitle: 'SLEEVE RETRACTION // SMOOTH AERODYNAMIC BYPASS RE-INTEGRATION',
+    startSec: 79.4,
+    endSec: 83.0,
+    posWaypoints: [
+      [2.65, -0.45, 4.55],
+      [0.85, -0.35, 4.85],
+      [-1.05, -0.15, 5.25],
+    ],
+    targetWaypoints: [
+      [0.75, 0.02, 0.0],
+      [0.35, 0.04, 0.0],
+      [0.10, 0.05, 0.0],
+    ],
+    fovStart: 36,
+    fovEnd: 35,
+    rollStartDeg: 2.0,
+    rollEndDeg: 0.0,
+    shakeScale: 0.6,
+    engineMode: 'COMBUSTION',
+    throttleStart: 0.65,
+    throttleEnd: 0.55,
+    reverser: false,
+    cfdSmoke: false,
+    viewMode: 'cutaway',
+    cutWidthDeg: 115,
+    studioTheme: 'obsidian',
+    dofFocus: 5.0,
+    dofAperture: 4.0,
+  },
+
+  // ================= ACT VI (83.0 – 105.0s): EXPLODED ANATOMY & FINALE =================
+  {
+    id: 24,
+    act: 'ACT VI // ANATOMY',
+    title: '90% EXPLODED AXIAL TEARDOWN + PART 20 VECTORS',
+    subtitle: '12 MODULAR ASSEMBLIES // NET AXIAL THRUST LOAD PATH VECTORS',
+    startSec: 83.0,
+    endSec: 88.0,
+    posWaypoints: [
+      [-1.85, 1.35, 8.65],
+      [0.45, 1.55, 9.25],
+      [2.55, 1.25, 8.85],
+    ],
+    targetWaypoints: [
+      [0.45, 0.0, 0.0],
+      [0.55, 0.0, 0.0],
+      [0.65, 0.0, 0.0],
+    ],
+    fovStart: 38,
+    fovEnd: 38,
+    shakeScale: 0.2,
+    engineMode: 'COMBUSTION',
+    throttleStart: 0.65,
+    throttleEnd: 0.65,
+    explode: 0.90,
+    vectors: true,
+    viewMode: 'cutaway',
+    cutWidthDeg: 115,
+    studioTheme: 'obsidian',
+    dofFocus: 9.0,
+    dofAperture: 6.4,
+  },
+  {
+    id: 25,
+    act: 'ACT VI // ANATOMY',
+    title: 'COAXIAL CENTERLINE FLY-THROUGH',
+    subtitle: 'N1 INNER & N2 OUTER SHAFTS // 6 WINDOWED BRONZE BEARINGS',
+    startSec: 88.0,
+    endSec: 92.5,
+    posWaypoints: [
+      [-2.35, 0.58, 2.35],
+      [0.25, 0.46, 1.92],
+      [2.85, 0.54, 2.25],
+    ],
+    targetWaypoints: [
+      [-0.45, 0.0, 0.0],
+      [0.85, 0.0, 0.0],
+      [2.15, 0.0, 0.0],
+    ],
+    fovStart: 34,
+    fovEnd: 34,
+    shakeScale: 0.25,
+    engineMode: 'COMBUSTION',
+    throttleStart: 0.42,
+    throttleEnd: 0.35,
+    explode: 0.85,
+    vectors: false,
+    viewMode: 'cutaway',
+    cutWidthDeg: 135,
+    studioTheme: 'obsidian',
+    dofFocus: 2.3,
+    dofAperture: 2.8,
+  },
+  {
+    id: 26,
+    act: 'ACT VI // COOLDOWN',
+    title: 'REASSEMBLY & BLACKBODY COOL-DOWN',
+    subtitle: 'FUEL CUTOFF // THERMAL INCANDESCENCE DECAY & SPOOL WIND-DOWN',
+    startSec: 92.5,
+    endSec: 97.0,
+    posWaypoints: [
+      [2.35, 0.88, 5.75],
+      [0.85, 0.96, 5.95],
+      [-0.55, 0.92, 6.15],
+    ],
+    targetWaypoints: [
+      [0.95, 0.0, 0.0],
+      [0.55, 0.0, 0.0],
+      [0.35, 0.0, 0.0],
+    ],
+    fovStart: 36,
+    fovEnd: 36,
+    shakeScale: 0.1,
+    engineMode: 'OFF',
+    throttleStart: 0.0,
+    throttleEnd: 0.0,
+    explode: 0.0,
+    viewMode: 'cutaway',
+    cutWidthDeg: 115,
+    studioTheme: 'obsidian',
+    dofFocus: 5.8,
+    dofAperture: 4.0,
+  },
+  {
+    id: 27,
+    act: 'ACT VI // FINALE',
+    title: 'STF-477 DIGITAL TWIN HERO PORTRAIT',
+    subtitle: 'GE90-CLASS HIGH-BYPASS TWIN-SPOOL TURBOFAN // V11 TITAN',
+    startSec: 97.0,
+    endSec: 101.2,
+    posWaypoints: [
+      [-1.15, 0.95, 6.65],
+      [0.35, 1.02, 6.85],
+      [1.45, 0.88, 6.65],
+    ],
+    targetWaypoints: [
+      [0.35, -0.04, 0.0],
+      [0.42, -0.04, 0.0],
+      [0.48, -0.04, 0.0],
+    ],
+    fovStart: 36,
+    fovEnd: 35,
+    shakeScale: 0.4,
+    engineMode: 'COMBUSTION',
+    throttleStart: 0.78,
+    throttleEnd: 0.78,
+    afterburner: false,
+    explode: 0.0,
+    viewMode: 'cutaway',
+    cutWidthDeg: 115,
+    studioTheme: 'obsidian',
+    dofFocus: 6.7,
+    dofAperture: 4.5,
+  },
+  {
+    id: 28,
+    act: 'ACT VI // FINALE',
+    title: 'ECLIPSE FINALE',
+    subtitle: 'STF-477 V11 TITAN // PRECISION AEROSPACE DIGITAL TWIN',
+    startSec: 101.2,
+    endSec: 105.0,
+    posWaypoints: [
+      [1.45, 0.88, 6.65],
+      [0.75, 0.94, 7.25],
+      [-0.15, 0.98, 7.95],
+    ],
+    targetWaypoints: [
+      [0.48, -0.04, 0.0],
+      [0.42, -0.04, 0.0],
+      [0.35, -0.04, 0.0],
+    ],
+    fovStart: 35,
+    fovEnd: 34,
+    fadeOutFrac: 0.45,
+    shakeScale: 0.25,
+    engineMode: 'COMBUSTION',
+    throttleStart: 0.78,
+    throttleEnd: 0.65,
+    viewMode: 'cutaway',
+    cutWidthDeg: 115,
+    studioTheme: 'imax',
+    dofFocus: 7.4,
+    dofAperture: 4.0,
+  },
+];
+
 export interface FilmDirectorCallbacks {
   onApplyViewMode: (mode: ViewMode, cutWidthDeg: number) => void;
+  onApplyTheme: (theme: StudioTheme) => void;
   onApplyCfdSmoke: (enabled: boolean) => void;
+  onApplySchlieren: (enabled: boolean) => void;
   onApplyFlir: (enabled: boolean) => void;
+  onApplyBorescope: (port: BorescopePortKey | null) => void;
+  onApplyVectors: (enabled: boolean) => void;
   onApplyExplode: (factor: number) => void;
   onApplyDof: (focusDist: number, aperture: number) => void;
+  onApplyFade: (opacity: number) => void;
   onShotChange: (shot: FilmShot) => void;
+  onPlaybackStateChange?: (playing: boolean, paused: boolean) => void;
   onFinish: () => void;
+}
+
+/** Quintic smootherstep 6u^5 - 15u^4 + 10u^3 for cinema camera acceleration/deceleration */
+export function smootherstep(u: number): number {
+  const x = Math.max(0, Math.min(1, u));
+  return x * x * x * (x * (x * 6 - 15) + 10);
+}
+
+/**
+ * True Spline Rail & Quaternion Camera Rig:
+ * Evaluates centripetal Catmull-Rom position & target splines, applies optical Vertigo Dolly-Zoom coupling,
+ * quaternion lookAt + smooth local Z Dutch roll, and continuous multi-frequency harmonic thrust vibration.
+ */
+export class CameraRail {
+  private readonly posCurves = new Map<number, THREE.CatmullRomCurve3>();
+  private readonly tgtCurves = new Map<number, THREE.CatmullRomCurve3>();
+
+  // Scratch math objects (zero per-frame heap allocations!)
+  private readonly posOut = new THREE.Vector3();
+  private readonly tgtOut = new THREE.Vector3();
+  private readonly dirTmp = new THREE.Vector3();
+  private readonly lookMat = new THREE.Matrix4();
+  private readonly baseQuat = new THREE.Quaternion();
+  private readonly rollQuat = new THREE.Quaternion();
+  private readonly worldUp = new THREE.Vector3(0, 1, 0);
+  private readonly zAxis = new THREE.Vector3(0, 0, 1);
+
+  constructor(shots: FilmShot[]) {
+    for (const s of shots) {
+      const pPts = s.posWaypoints.map(([x, y, z]) => new THREE.Vector3(x, y, z));
+      const tPts = s.targetWaypoints.map(([x, y, z]) => new THREE.Vector3(x, y, z));
+      this.posCurves.set(s.id, new THREE.CatmullRomCurve3(pPts, false, 'centripetal', 0.5));
+      this.tgtCurves.set(s.id, new THREE.CatmullRomCurve3(tPts, false, 'centripetal', 0.5));
+    }
+  }
+
+  public evaluate(
+    shot: FilmShot,
+    rawU: number,
+    simSec: number,
+    thrustKN: number,
+    camera: THREE.PerspectiveCamera,
+    outTarget: THREE.Vector3,
+  ): void {
+    const posCurve = this.posCurves.get(shot.id);
+    const tgtCurve = this.tgtCurves.get(shot.id);
+    if (!posCurve || !tgtCurve) return;
+
+    const u = smootherstep(rawU);
+    posCurve.getPoint(u, this.posOut);
+    tgtCurve.getPoint(u, this.tgtOut);
+
+    // Optical FOV interpolation
+    let fov = THREE.MathUtils.lerp(shot.fovStart, shot.fovEnd, u);
+
+    // True Vertigo Dolly-Zoom optical coupling: d(u) * tan(fov(u)/2) = const = d0 * tan(fov0/2)
+    if (shot.dollyZoom) {
+      const p0 = posCurve.getPoint(0);
+      const t0 = tgtCurve.getPoint(0);
+      const d0 = Math.max(0.5, p0.distanceTo(t0));
+      const halfTan0 = Math.tan(THREE.MathUtils.degToRad(shot.fovStart * 0.5));
+      const halfTanCur = Math.tan(THREE.MathUtils.degToRad(fov * 0.5));
+      const desiredDist = Math.max(1.2, (d0 * halfTan0) / Math.max(0.05, halfTanCur));
+      this.dirTmp.subVectors(this.posOut, this.tgtOut).normalize();
+      this.posOut.copy(this.tgtOut).addScaledVector(this.dirTmp, desiredDist);
+    }
+
+    // Continuous multi-frequency harmonic thrust vibration scaled by live thrustKN
+    const shakeNorm = Math.min(1.4, Math.max(0, thrustKN / 320)) * (shot.shakeScale ?? 1.0);
+    if (shakeNorm > 0.005) {
+      const vibAmp = 0.0068 * shakeNorm;
+      const hx = Math.sin(simSec * 31.0) * 0.5 + Math.sin(simSec * 47.0) * 0.3 + Math.cos(simSec * 61.0) * 0.2;
+      const hy = Math.cos(simSec * 37.0) * 0.5 + Math.sin(simSec * 53.0) * 0.3 + Math.sin(simSec * 67.0) * 0.2;
+      const hz = Math.sin(simSec * 29.0) * 0.5 + Math.cos(simSec * 43.0) * 0.3 + Math.sin(simSec * 59.0) * 0.2;
+      this.posOut.x += hx * vibAmp;
+      this.posOut.y += hy * vibAmp;
+      this.posOut.z += hz * vibAmp * 0.65;
+    }
+
+    camera.position.copy(this.posOut);
+    outTarget.copy(this.tgtOut);
+
+    // Quaternion orientation from lookAt matrix + smooth local Z Dutch roll
+    this.lookMat.lookAt(this.posOut, this.tgtOut, this.worldUp);
+    this.baseQuat.setFromRotationMatrix(this.lookMat);
+
+    const rollDeg = THREE.MathUtils.lerp(shot.rollStartDeg ?? 0, shot.rollEndDeg ?? 0, u);
+    if (Math.abs(rollDeg) > 1e-4) {
+      this.rollQuat.setFromAxisAngle(this.zAxis, THREE.MathUtils.degToRad(rollDeg));
+      this.baseQuat.multiply(this.rollQuat);
+    }
+
+    camera.quaternion.copy(this.baseQuat);
+    camera.fov = fov;
+    camera.updateProjectionMatrix();
+  }
 }
 
 export class FilmDirector {
   public playing = false;
+  public paused = false;
   public elapsedSec = 0;
-  public currentShotIdx = -1;
+  public currentShotIndex = -1;
+  public readonly currentLookTarget = new THREE.Vector3(0.35, -0.04, 0);
 
-  private tmpPos = new THREE.Vector3();
-  private tmpTarget = new THREE.Vector3();
+  private readonly rail = new CameraRail(FILM_SHOTS);
+  private lastCallbacks: FilmDirectorCallbacks | null = null;
 
-  public start(atSec = 0): void {
+  public start(fromSec = 0, cb?: FilmDirectorCallbacks): void {
     this.playing = true;
-    this.elapsedSec = Math.max(0, Math.min(FILM_TOTAL_DURATION - 0.05, atSec));
-    this.currentShotIdx = -1;
+    this.paused = false;
+    this.elapsedSec = Math.max(0, Math.min(FILM_TOTAL_DURATION, fromSec));
+    this.currentShotIndex = -1;
+    if (cb) this.lastCallbacks = cb;
+    this.lastCallbacks?.onPlaybackStateChange?.(true, false);
   }
 
   public stop(): void {
+    const wasPlaying = this.playing;
     this.playing = false;
+    this.paused = false;
+    this.currentShotIndex = -1;
+    if (wasPlaying) {
+      this.lastCallbacks?.onApplyFade(0);
+      this.lastCallbacks?.onPlaybackStateChange?.(false, false);
+    }
   }
 
-  public jumpToShot(shotIndex: number): void {
-    const idx = Math.max(0, Math.min(FILM_SHOTS.length - 1, shotIndex));
-    this.start(FILM_SHOTS[idx].startSec + 0.01);
+  public togglePause(): boolean {
+    if (!this.playing) return false;
+    this.paused = !this.paused;
+    this.lastCallbacks?.onPlaybackStateChange?.(true, this.paused);
+    return this.paused;
+  }
+
+  public seekTo(sec: number): void {
+    this.elapsedSec = Math.max(0, Math.min(FILM_TOTAL_DURATION - 0.01, sec));
+    this.currentShotIndex = -1; // Force full shot cue re-application on next tick
+  }
+
+  public jumpToShot(shotIndex: number, cb?: FilmDirectorCallbacks): void {
+    const clamped = Math.max(0, Math.min(FILM_SHOTS.length - 1, shotIndex));
+    const shot = FILM_SHOTS[clamped];
+    this.start(shot.startSec + 0.01, cb);
+  }
+
+  public prevShot(): void {
+    const cur = this.getShotAt(this.elapsedSec);
+    const idx = Math.max(0, cur.id - 2);
+    this.seekTo(FILM_SHOTS[idx].startSec + 0.01);
+  }
+
+  public nextShot(): void {
+    const cur = this.getShotAt(this.elapsedSec);
+    const idx = Math.min(FILM_SHOTS.length - 1, cur.id);
+    this.seekTo(FILM_SHOTS[idx].startSec + 0.01);
+  }
+
+  public restart(): void {
+    this.seekTo(0);
+    this.paused = false;
+    this.playing = true;
+    this.lastCallbacks?.onPlaybackStateChange?.(true, false);
   }
 
   public getShotAt(sec: number): FilmShot {
+    const t = Math.max(0, Math.min(FILM_TOTAL_DURATION, sec));
     for (let i = 0; i < FILM_SHOTS.length; i++) {
-      if (sec >= FILM_SHOTS[i].startSec && sec < FILM_SHOTS[i].endSec) {
-        return FILM_SHOTS[i];
-      }
+      const s = FILM_SHOTS[i];
+      if (t >= s.startSec && t < s.endSec) return s;
     }
     return FILM_SHOTS[FILM_SHOTS.length - 1];
   }
 
-  public update(
-    dtReal: number,
-    camera: THREE.PerspectiveCamera,
-    orbitTarget: THREE.Vector3,
-    physics: TurbofanPhysicsEngine,
-    cb: FilmDirectorCallbacks,
-  ): void {
-    if (!this.playing) return;
-    this.elapsedSec += Math.min(0.05, Math.max(0, dtReal));
-    if (this.elapsedSec >= FILM_TOTAL_DURATION) {
-      this.playing = false;
-      this.elapsedSec = 0;
-      cb.onFinish();
-      return;
-    }
-    this.evaluateAtTime(this.elapsedSec, camera, orbitTarget, physics, cb);
-  }
-
+  /**
+   * Evaluates deterministic camera rail, quaternion orientation, fade overlay, and all engine/CAD/optics cues
+   * at any exact timestamp `simSec`. Shared identically by real-time cinema playback and WebCodecs offline export!
+   */
   public evaluateAtTime(
-    sec: number,
+    simSec: number,
     camera: THREE.PerspectiveCamera,
-    orbitTarget: THREE.Vector3,
+    outTarget: THREE.Vector3,
     physics: TurbofanPhysicsEngine,
     cb: FilmDirectorCallbacks,
   ): FilmShot {
-    let idx = FILM_SHOTS.length - 1;
-    for (let i = 0; i < FILM_SHOTS.length; i++) {
-      if (sec >= FILM_SHOTS[i].startSec && sec < FILM_SHOTS[i].endSec) {
-        idx = i;
-        break;
+    this.lastCallbacks = cb;
+    const clampedSec = Math.max(0, Math.min(FILM_TOTAL_DURATION, simSec));
+    const shot = this.getShotAt(clampedSec);
+    const shotDuration = Math.max(0.05, shot.endSec - shot.startSec);
+    const rawU = Math.max(0, Math.min(1, (clampedSec - shot.startSec) / shotDuration));
+
+    // Apply discrete shot-entry cues whenever crossing into a new shot (or seeking)
+    if (shot.id !== this.currentShotIndex) {
+      this.currentShotIndex = shot.id;
+
+      if (shot.engineMode !== undefined && physics.mode !== shot.engineMode) {
+        physics.setMode(shot.engineMode, shot.engineMode === 'COMBUSTION');
       }
-    }
-    const shot = FILM_SHOTS[idx];
-    const uRaw = (sec - shot.startSec) / Math.max(0.01, shot.endSec - shot.startSec);
-    const u = uRaw * uRaw * (3 - 2 * uRaw); // Smooth Hermite ease
-
-    this.tmpPos.set(
-      THREE.MathUtils.lerp(shot.camStart[0], shot.camEnd[0], u),
-      THREE.MathUtils.lerp(shot.camStart[1], shot.camEnd[1], u),
-      THREE.MathUtils.lerp(shot.camStart[2], shot.camEnd[2], u),
-    );
-    this.tmpTarget.set(
-      THREE.MathUtils.lerp(shot.targetStart[0], shot.targetEnd[0], u),
-      THREE.MathUtils.lerp(shot.targetStart[1], shot.targetEnd[1], u),
-      THREE.MathUtils.lerp(shot.targetStart[2], shot.targetEnd[2], u),
-    );
-    camera.position.copy(this.tmpPos);
-    orbitTarget.copy(this.tmpTarget);
-    camera.lookAt(orbitTarget);
-
-    if (idx !== this.currentShotIdx) {
-      this.currentShotIdx = idx;
       if (shot.viewMode !== undefined) {
         cb.onApplyViewMode(shot.viewMode, shot.cutWidthDeg ?? 115);
       }
-      if (shot.throttle !== undefined) physics.throttle = shot.throttle;
+      if (shot.studioTheme !== undefined) {
+        cb.onApplyTheme(shot.studioTheme);
+      }
+      cb.onApplyCfdSmoke(Boolean(shot.cfdSmoke));
+      cb.onApplySchlieren(Boolean(shot.schlieren));
+      cb.onApplyFlir(Boolean(shot.flir));
+      cb.onApplyBorescope(shot.borescopePort ?? null);
+      cb.onApplyVectors(Boolean(shot.vectors));
+      cb.onApplyExplode(shot.explode ?? 0);
+
       if (shot.afterburner !== undefined) physics.afterburnerEnabled = shot.afterburner;
+      else physics.afterburnerEnabled = false;
+
       if (shot.reverser !== undefined) physics.reverserCmd = shot.reverser;
-      if (shot.sparkTest) physics.triggerTestSparks(4.5);
-      if (shot.cfdSmoke !== undefined) cb.onApplyCfdSmoke(shot.cfdSmoke);
-      if (shot.flir !== undefined) cb.onApplyFlir(shot.flir);
-      if (shot.explode !== undefined) cb.onApplyExplode(shot.explode);
-      if (shot.timeScale !== undefined) physics.timeScale = shot.timeScale;
+      else physics.reverserCmd = false;
+
+      if (shot.continuousIgn !== undefined) physics.continuousIgn = shot.continuousIgn;
+      else physics.continuousIgn = false;
+
+      if (shot.triggerSparks) physics.triggerTestSparks(4.5);
+      if (shot.triggerSurge) physics.triggerSurge();
+
       if (shot.dofFocus !== undefined && shot.dofAperture !== undefined) {
         cb.onApplyDof(shot.dofFocus, shot.dofAperture);
       }
       cb.onShotChange(shot);
     }
 
+    // Continuous per-frame interpolated propulsion cues
+    if (shot.throttleStart !== undefined && shot.throttleEnd !== undefined) {
+      physics.throttle = THREE.MathUtils.lerp(shot.throttleStart, shot.throttleEnd, rawU);
+    }
+    if (shot.timeScaleStart !== undefined && shot.timeScaleEnd !== undefined) {
+      physics.timeScale = THREE.MathUtils.lerp(shot.timeScaleStart, shot.timeScaleEnd, rawU);
+    } else if (shot.timeScaleStart === undefined && shot.timeScaleEnd === undefined && physics.timeScale !== 1.0) {
+      physics.timeScale = 1.0;
+    }
+
+    // Compute prologue fade-from-black & eclipse finale fade-to-black overlay opacity
+    let fadeOpacity = 0.0;
+    if (shot.fadeInFrac && rawU < shot.fadeInFrac) {
+      fadeOpacity = Math.max(fadeOpacity, 1.0 - smootherstep(rawU / shot.fadeInFrac));
+    }
+    if (shot.fadeOutFrac && rawU > 1.0 - shot.fadeOutFrac) {
+      fadeOpacity = Math.max(fadeOpacity, smootherstep((rawU - (1.0 - shot.fadeOutFrac)) / shot.fadeOutFrac));
+    }
+    cb.onApplyFade(fadeOpacity);
+
+    // Evaluate multi-point spline rail + Vertigo Dolly-Zoom + Quaternion roll + thrust vibration
+    this.rail.evaluate(shot, rawU, clampedSec, physics.thrustKN, camera, this.currentLookTarget);
+    outTarget.copy(this.currentLookTarget);
     return shot;
+  }
+
+  public update(
+    dtReal: number,
+    camera: THREE.PerspectiveCamera,
+    outTarget: THREE.Vector3,
+    physics: TurbofanPhysicsEngine,
+    cb: FilmDirectorCallbacks,
+  ): void {
+    if (!this.playing) return;
+    if (!this.paused) {
+      this.elapsedSec += dtReal;
+    }
+    if (this.elapsedSec >= FILM_TOTAL_DURATION) {
+      this.stop();
+      cb.onFinish();
+      return;
+    }
+    this.evaluateAtTime(this.elapsedSec, camera, outTarget, physics, cb);
   }
 }

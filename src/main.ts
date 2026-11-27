@@ -15,7 +15,7 @@ import { createParticleSystems } from './effects/ParticleSystems';
 import { createForceVectorsOverlay } from './effects/ForceVectorsOverlay';
 import { createRenderPipeline } from './rendering/RenderPipeline';
 import { TurbofanAudioEngine } from './audio/TurbofanAudioEngine';
-import { FILM_TOTAL_DURATION, FilmDirector } from './cinema/FilmDirector';
+import { FilmDirector, type FilmDirectorCallbacks } from './cinema/FilmDirector';
 import { EicasDisplay } from './ui/EicasDisplay';
 import { createCadInspector } from './ui/CadInspector';
 import { createHudController } from './ui/HudController';
@@ -149,13 +149,13 @@ function bootstrap(): void {
       const aspect = Math.max(0.5, camera.aspect);
       const hFov = 2 * Math.atan(Math.tan(fovRad * 0.5) * aspect);
       const distV = (size.y * 0.62) / Math.tan(fovRad * 0.5);
-      // Account for left 268px drawer & right 276px EICAS dock so full engine + exhaust fits inside center viewport
-      const distH = (size.x * 0.86) / Math.tan(hFov * 0.5);
-      const dist = Math.max(distV, distH, 7.8) * 1.12;
+      // Account for left 268px drawer & right 276px EICAS dock so full engine + intake lip & exhaust sit cleanly centered
+      const distH = (size.x * 0.88) / Math.tan(hFov * 0.5);
+      const dist = Math.max(distV, distH, 8.2) * 1.22;
 
       // Hero 3/4 cutaway framing looking slightly from front-right into the 115-deg cutaway opening
-      targetPos = [center.x + 0.38, center.y - 0.04, center.z];
-      camPos = [center.x + 0.62, center.y + 0.96, center.z + dist];
+      targetPos = [center.x + 0.18, center.y - 0.04, center.z];
+      camPos = [center.x + 0.36, center.y + 0.96, center.z + dist];
     } else {
       targetPos = [FALLBACK_TARGET.x, FALLBACK_TARGET.y, FALLBACK_TARGET.z];
       camPos = [FALLBACK_CAM_POS.x, FALLBACK_CAM_POS.y, FALLBACK_CAM_POS.z];
@@ -205,8 +205,8 @@ function bootstrap(): void {
     );
     engine.setExplodeFactor(appState.explodeCurrent);
 
-    // Spools, Bearings, AGB 6-Gear Train, VSV, VBV, Iris Petals, Cascade Reverser
-    engine.updateKinematics(physics);
+    // Spools, Bearings, AGB 6-Gear Train + Oil Sight-Glass Bubbles, VSV, VBV, Iris Petals, Cascade Reverser
+    engine.updateKinematics(physics, simTime);
 
     // Total clean extinguish when in OFF or DRY motoring mode
     const isOffOrDry = physics.mode === 'OFF' || physics.mode === 'DRY';
@@ -318,6 +318,7 @@ function bootstrap(): void {
       time: simTime,
       n1Pct: physics.n1Pct,
       n2Pct: physics.n2Pct,
+      altitudeM: physics.altitudeM,
       combIntensity: effCombIntensity,
       throttle: physics.throttle,
       pilotFuelFrac: effPilotFrac,
@@ -335,31 +336,99 @@ function bootstrap(): void {
     vectors.update(physics.axialForces);
   };
 
-  const directorCallbacks = {
-    onApplyViewMode: (mode: typeof appState.viewMode, cutWidthDeg: number) => {
+  const fadeOverlayEl = document.getElementById('cinema-fade-overlay');
+
+  const restorePostCinemaCameraAndState = () => {
+    controls.enabled = true;
+    controls.target.copy(director.currentLookTarget);
+    camera.up.set(0, 1, 0);
+    camera.fov = 38;
+    camera.updateProjectionMatrix();
+    controls.update();
+
+    if (fadeOverlayEl) fadeOverlayEl.style.opacity = '0';
+    appState.flirEnabled = false;
+    document.body.classList.remove('flir-active');
+    appState.borescopeActive = false;
+    inspector.setBorescopeActive(false, appState.borescopePort);
+    cfd.setSchlierenEnabled(false);
+    appState.vectorsEnabled = false;
+    vectors.setVisible(false);
+    appState.explodeTarget = 0;
+    appState.afterburnerMode = false;
+    appState.studioTheme = 'obsidian';
+    studio.applyTheme('obsidian');
+    physics.timeScale = 1.0;
+    physics.reverserCmd = false;
+    physics.continuousIgn = false;
+    physics.afterburnerEnabled = false;
+    physics.afterburnerAmt = 0;
+    physics.afterburnerZone = 0;
+    physics.throttle = 0.78;
+    hud.syncUiFromState();
+  };
+
+  const directorCallbacks: FilmDirectorCallbacks = {
+    onApplyViewMode: (mode, cutWidthDeg) => {
       appState.viewMode = mode;
       appState.cutawayWidthDeg = cutWidthDeg;
       engine.updateCutawaySector(cutWidthDeg, appState.cutawayOffsetDeg, mode);
     },
-    onApplyCfdSmoke: (enabled: boolean) => cfd.setEnabled(enabled),
-    onApplyFlir: (enabled: boolean) => {
+    onApplyTheme: (theme) => {
+      appState.studioTheme = theme;
+      studio.applyTheme(theme);
+    },
+    onApplyCfdSmoke: (enabled) => cfd.setEnabled(enabled),
+    onApplySchlieren: (enabled) => cfd.setSchlierenEnabled(enabled),
+    onApplyFlir: (enabled) => {
       appState.flirEnabled = enabled;
       document.body.classList.toggle('flir-active', enabled);
     },
-    onApplyExplode: (factor: number) => {
+    onApplyBorescope: (port) => {
+      const active = port !== null;
+      appState.borescopeActive = active;
+      if (port) appState.borescopePort = port;
+      inspector.setBorescopeActive(active, appState.borescopePort);
+    },
+    onApplyVectors: (enabled) => {
+      appState.vectorsEnabled = enabled;
+      vectors.setVisible(enabled);
+    },
+    onApplyExplode: (factor) => {
       appState.explodeTarget = factor;
     },
-    onApplyDof: (focusDist: number, aperture: number) => {
+    onApplyDof: (focusDist, aperture) => {
       appState.dofFocusDist = focusDist;
       appState.dofAperture = aperture;
     },
-    onShotChange: (shot: ReturnType<FilmDirector['getShotAt']>) => {
-      hud.updateCinemaHud(shot, director.elapsedSec / FILM_TOTAL_DURATION);
+    onApplyFade: (opacity) => {
+      if (fadeOverlayEl) {
+        fadeOverlayEl.style.opacity = String(Math.max(0, Math.min(1, opacity)).toFixed(3));
+      }
+    },
+    onShotChange: (shot) => {
+      hud.updateCinemaHud(shot, director.elapsedSec, director.paused);
     },
     onFinish: () => {
+      restorePostCinemaCameraAndState();
       hud.setCinemaUiMode(false);
       hud.showToast('105s IMAX Director Cut Complete');
     },
+  };
+
+  const startCinemaFilm = (fromSec = 0) => {
+    camAnimActive = false;
+    // Absolute Camera Authority: strictly lock out OrbitControls during cinema playback!
+    controls.enabled = false;
+    director.start(fromSec, directorCallbacks);
+    // Evaluate immediately so first frame renders exact shot framing with zero 1-frame snap
+    const shot = director.evaluateAtTime(director.elapsedSec, camera, controls.target, physics, directorCallbacks);
+    hud.updateCinemaHud(shot, director.elapsedSec, director.paused);
+  };
+
+  const stopCinemaFilm = () => {
+    director.stop();
+    restorePostCinemaCameraAndState();
   };
 
   const hud = createHudController({
@@ -375,6 +444,8 @@ function bootstrap(): void {
     inspector,
     flyToStage,
     resetCameraFit,
+    startCinemaFilm,
+    stopCinemaFilm,
     stepFilmFrameForExport(simSec, dt) {
       simTime += dt;
       physics.step(dt);
@@ -426,9 +497,20 @@ function bootstrap(): void {
     physics,
     appState,
     engine,
+    director,
+    controls,
+    camera,
+    startCinemaFilm,
+    stopCinemaFilm,
     flyToStage,
     resetCameraFit,
     fitCameraToEngine,
+    getRenderInfo: () => ({
+      calls: pipeline.renderer.info.render.calls,
+      triangles: pipeline.renderer.info.render.triangles,
+      geometries: pipeline.renderer.info.memory.geometries,
+      textures: pipeline.renderer.info.memory.textures,
+    }),
     isSoftwareGl: pipeline.isSoftwareGl,
   };
 
@@ -451,9 +533,10 @@ function bootstrap(): void {
       physics.step(dtReal);
 
       if (director.playing) {
+        // ZERO-CONFLICT CAMERA AUTHORITY: controls.enabled is strictly false & controls.update() is NEVER called!
         director.update(dtReal, camera, controls.target, physics, directorCallbacks);
         const curShot = director.getShotAt(director.elapsedSec);
-        hud.updateCinemaHud(curShot, director.elapsedSec / FILM_TOTAL_DURATION);
+        hud.updateCinemaHud(curShot, director.elapsedSec, director.paused);
       } else if (camAnimActive) {
         camAnimT = Math.min(1, camAnimT + dtReal * 1.75);
         const ease = 1 - Math.pow(1 - camAnimT, 3);

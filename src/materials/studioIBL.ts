@@ -13,6 +13,7 @@ export interface StudioLightingRig {
   exhaustLight: THREE.PointLight;
   surgeLight: THREE.PointLight;
   borescopeLight: THREE.PointLight;
+  compressorFillLight: THREE.PointLight;
   applyTheme: (theme: StudioTheme) => void;
   dispose: () => void;
 }
@@ -122,6 +123,11 @@ export function createStudioLighting(
   const borescopeLight = new THREE.PointLight(0xeef6ff, 0.0, 1.4, 1.5);
   scene.add(borescopeLight);
 
+  // Subtle cool-white internal cutaway inspection fill light inside LPC/HPC compressor corridor
+  const compressorFillLight = new THREE.PointLight(0xdcebff, 0.55, 2.8, 2.0);
+  compressorFillLight.position.set(0.18, 0.22, 0.64);
+  scene.add(compressorFillLight);
+
   const applyTheme = (theme: StudioTheme) => {
     if (theme === 'obsidian') {
       scene.background = new THREE.Color(0x07090e);
@@ -155,6 +161,7 @@ export function createStudioLighting(
     exhaustLight,
     surgeLight,
     borescopeLight,
+    compressorFillLight,
     applyTheme,
     dispose() {
       envRT.dispose();

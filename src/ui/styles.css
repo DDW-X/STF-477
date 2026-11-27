@@ -969,25 +969,100 @@ body.cinema-mode .cinema-lower-third {
   margin-top: 2px;
 }
 
-.cinema-progress-wrap {
+#cinema-fade-overlay {
   position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 9vh;
-  height: 3px;
-  z-index: 27;
-  background: rgba(255, 255, 255, 0.12);
-  display: none;
+  inset: 0;
+  background: #020305;
+  z-index: 24;
+  pointer-events: none;
+  opacity: 0;
 }
 
-body.cinema-mode .cinema-progress-wrap {
-  display: block;
+.cinema-transport {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 1.8vh;
+  width: min(860px, 92vw);
+  z-index: 29;
+  display: none;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  border-radius: 5px;
+  background: rgba(10, 13, 20, 0.92);
+  border: 1px solid rgba(212, 155, 53, 0.38);
+  backdrop-filter: blur(8px);
+}
+
+body.cinema-mode .cinema-transport {
+  display: flex;
+}
+
+body.hud-hidden .cinema-transport,
+body.hud-hidden .cinema-exit-pill {
+  display: none !important;
+}
+
+.cinema-transport-btns {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ct-btn {
+  padding: 4px 8px;
+  border-radius: 3px;
+  border: 1px solid var(--panel-border-hi);
+  background: rgba(24, 30, 42, 0.94);
+  color: var(--txt);
+  font-family: var(--font-mono);
+  font-size: 8.8px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+
+.ct-btn:hover {
+  border-color: rgba(212, 155, 53, 0.72);
+  color: #ffe2a4;
+}
+
+.ct-btn.active {
+  border-color: rgba(212, 155, 53, 0.85);
+  background: rgba(212, 155, 53, 0.22);
+  color: #ffdfa0;
+}
+
+.ct-btn.danger {
+  border-color: rgba(199, 62, 62, 0.7);
+  color: #ffb0b0;
+}
+
+.cinema-progress-wrap {
+  flex: 1;
+  height: 10px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.14);
+  cursor: pointer;
+  overflow: hidden;
+  position: relative;
 }
 
 .cinema-progress-fill {
   height: 100%;
   width: 0%;
-  background: var(--amber);
+  background: linear-gradient(90deg, #d49b35, #f5cf7a);
+  pointer-events: none;
+}
+
+.cinema-timecode {
+  font-family: var(--font-mono);
+  font-size: 9.2px;
+  font-weight: 600;
+  color: #d9e0ea;
+  min-width: 78px;
+  text-align: right;
 }
 
 .cinema-exit-pill {
