@@ -245,15 +245,27 @@ export function createCadInspector(
       }
 
       const tel = getStationTelemetry(meta.station || 'fan', physics);
-      if (ctName) ctName.textContent = meta.cadName;
-      if (ctAlloy) ctAlloy.textContent = meta.alloy || 'Aerospace Alloy';
+      if (ctName) ctName.textContent = meta.cadName || 'STF-477 Aerospace Assembly';
+      if (ctAlloy) ctAlloy.textContent = meta.alloy || 'Ti-6Al-4V / Inconel 718';
       if (ctTemp) ctTemp.textContent = tel.temp;
       if (ctPress) ctPress.textContent = tel.press;
       if (ctRpm) ctRpm.textContent = tel.rpm;
 
       tooltip.style.display = 'block';
-      tooltip.style.left = `${Math.min(window.innerWidth - 240, clientX + 16)}px`;
-      tooltip.style.top = `${Math.min(window.innerHeight - 130, clientY + 14)}px`;
+      const ttW = tooltip.offsetWidth || 260;
+      const ttH = tooltip.offsetHeight || 120;
+      let left = clientX + 16;
+      if (left + ttW > window.innerWidth - 14) {
+        left = Math.max(12, clientX - ttW - 14);
+      }
+      left = Math.max(12, Math.min(window.innerWidth - ttW - 14, left));
+      let top = clientY + 14;
+      if (top + ttH > window.innerHeight - 14) {
+        top = Math.max(12, clientY - ttH - 14);
+      }
+      top = Math.max(12, Math.min(window.innerHeight - ttH - 14, top));
+      tooltip.style.left = `${Math.round(left)}px`;
+      tooltip.style.top = `${Math.round(top)}px`;
     },
     dispose() {
       domElement.removeEventListener('pointermove', onMove);

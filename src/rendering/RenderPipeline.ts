@@ -200,15 +200,15 @@ export function createRenderPipeline(container: HTMLElement): RenderPipeline {
     }
 
     if (bloomPass) {
-      bloomPass.threshold = 2.65;
-      bloomPass.radius = 0.22;
+      bloomPass.threshold = 2.48;
+      bloomPass.radius = 0.24;
       if (isOffOrDry && p.sparkPulse < 0.1) {
         bloomPass.strength = 0.0;
       } else {
         const tierMult = qualityTier === 'ULTRA' ? 1.0 : qualityTier === 'HIGH' ? 0.88 : 0.65;
         const targetStrength =
-          (0.03 + p.combIntensity * 0.085 + p.afterburnerAmt * 0.045 + p.sparkPulse * 0.045) * tierMult;
-        bloomPass.strength = Math.min(0.16, Math.max(0.0, targetStrength));
+          (0.04 + p.combIntensity * 0.10 + p.afterburnerAmt * 0.055 + p.sparkPulse * 0.055) * tierMult;
+        bloomPass.strength = Math.min(0.22, Math.max(0.0, targetStrength));
       }
     }
 

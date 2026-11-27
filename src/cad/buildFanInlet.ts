@@ -433,23 +433,23 @@ export function buildFanInlet(
     );
   }
 
-  // 24 Thick Watertight 3D Scimitar Carbon-Twill Fan Blades (36mm root -> 18.5mm tip, chord 0.22 -> 0.29, seated solidly into R=0.358 rim!)
+  // 24 V11 Unified Single-Mesh Watertight Scimitar Carbon-Ti Fan Blades
+  // (25mm root -> 11mm tip, chord 0.205 -> 0.275, 24° -> 64° twist, texture-baked flush brushed Ti-6Al-4V leading edge — ZERO peeling strips!)
   const fanBladeGeo = createParametricAirfoilGeo({
-    rRoot: 0.336,
+    rRoot: 0.340,
     rTip: 1.132,
-    chordRoot: 0.22,
-    chordTip: 0.29,
-    twistRootDeg: 22,
-    twistTipDeg: 61,
-    camber: 0.088,
-    thickness: 0.164,
-    thicknessTip: 0.064,
-    teThickFrac: 0.28,
-    sweepTip: 0.095,
-    bowMid: 0.044,
-    spanSegs: 16,
-    chordSegs: 14,
-    midSpanDamper: true,
+    chordRoot: 0.205,
+    chordTip: 0.275,
+    twistRootDeg: 24,
+    twistTipDeg: 64,
+    camber: 0.055,
+    thickness: 0.122,
+    thicknessTip: 0.042,
+    teThickFrac: 0.20,
+    isScimitarFan: true,
+    spanSegs: 18,
+    chordSegs: 16,
+    midSpanDamper: false,
     tipStyle: 'chamfer',
   });
 
@@ -460,44 +460,16 @@ export function buildFanInlet(
       24,
       -1.08,
       {
-        cadName: '24 Wide-Chord Solid 3D Scimitar Carbon-Ti Fan Blades (36mm Root)',
-        alloy: '3D-Woven Carbon Fiber Epoxy + Integral Root Fillet & Dovetail Tang',
+        cadName: '24 Unified Wide-Chord Scimitar Carbon-Ti Fan Blades',
+        alloy: '3D-Woven 2x2 Twill CFRP + Diffusion-Bonded Ti-6Al-4V Leading Edge',
         station: 'fan',
         role: 'Generates 82% of Total High-Bypass Mass Flow (BPR 9.2:1)',
       },
       mats.tiBlade,
       0.356,
-      0.23,
+      0.215,
       true,
     ),
-  );
-
-  // Thick Solid Metallic Titanium Leading-Edge Bird-Strike Sheaths
-  const leGeo = createParametricAirfoilGeo({
-    rRoot: 0.342,
-    rTip: 1.134,
-    chordRoot: 0.056,
-    chordTip: 0.072,
-    twistRootDeg: 22,
-    twistTipDeg: 61,
-    camber: 0.048,
-    thickness: 0.215,
-    thicknessTip: 0.115,
-    teThickFrac: 0.24,
-    sweepTip: 0.095,
-    bowMid: 0.044,
-    spanSegs: 14,
-    chordSegs: 10,
-    tipStyle: 'chamfer',
-  });
-  leGeo.translate(-0.076, 0, -0.022);
-  fanRotorGroup.add(
-    createBladeRingInstanced(leGeo, mats.tiLeadingEdge, 24, -1.08, {
-      cadName: 'Titanium Bird-Strike Leading Edge Sheaths',
-      alloy: 'Ti-6Al-4V Diffusion-Bonded Erosion Shield',
-      station: 'fan',
-      role: 'Protects CFRP Blades Against Bird-Strike & Hail Impact',
-    }),
   );
 
   // 24 Titanium Blade Root Shear Pins (merged so rotor batcher combines with spinner screws & tie-bolts!)

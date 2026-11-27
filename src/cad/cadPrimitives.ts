@@ -257,6 +257,7 @@ export interface AirfoilParams {
   teThickFrac?: number;
   sweepTip?: number;
   bowMid?: number;
+  isScimitarFan?: boolean;
   spanSegs?: number;
   chordSegs?: number;
   dovetailRoot?: boolean;
@@ -282,6 +283,7 @@ export function createParametricAirfoilGeo(p: AirfoilParams): THREE.BufferGeomet
     teThickFrac: p.teThickFrac,
     sweepTip: p.sweepTip,
     bowMid: p.bowMid,
+    isScimitarFan: p.isScimitarFan,
     spanSegs: p.spanSegs,
     chordSegs: p.chordSegs,
     midSpanDamper: p.midSpanDamper,

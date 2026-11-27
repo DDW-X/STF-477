@@ -964,6 +964,7 @@ export interface SupercriticalBladeParams {
   teThickFrac?: number;
   sweepTip?: number;
   bowMid?: number;
+  isScimitarFan?: boolean;
   spanSegs?: number;
   chordSegs?: number;
   midSpanDamper?: boolean;
@@ -985,8 +986,8 @@ export function createSolidSculptedBladeGeo(p: SupercriticalBladeParams): THREE.
   const cSegs = Math.max(8, p.chordSegs ?? 12);
   const ringPts = cSegs * 2 + 1; // 0..cSegs = upper LE->TE, cSegs+1..2*cSegs = lower TE->LE, closing back to 0
   const teFrac = Math.max(0.12, p.teThickFrac ?? 0.16);
-  const thickRoot = Math.max(0.045, p.thickness);
-  const thickTip = Math.max(0.04, p.thicknessTip ?? p.thickness * 0.72);
+  const thickRoot = Math.max(0.04, p.thickness);
+  const thickTip = Math.max(0.036, p.thicknessTip ?? p.thickness * 0.72);
   const tipStyle = p.tipStyle ?? 'chamfer';
 
   const evalCrossSectionPoint = (
@@ -998,10 +999,14 @@ export function createSolidSculptedBladeGeo(p: SupercriticalBladeParams): THREE.
   ): void => {
     const r = rOverride !== undefined ? rOverride : THREE.MathUtils.lerp(p.rRoot, p.rTip, v);
     const chord = THREE.MathUtils.lerp(p.chordRoot, p.chordTip, v);
-    const endBend = Math.sin(v * Math.PI * 2) * 1.4;
+    const endBend = p.isScimitarFan ? 0 : Math.sin(v * Math.PI * 2) * 1.4;
     const twist = THREE.MathUtils.degToRad(THREE.MathUtils.lerp(p.twistRootDeg, p.twistTipDeg, v) + endBend);
-    const sweepX = (p.sweepTip ?? 0) * Math.sin(v * Math.PI * 0.85) + (p.sweepTip ?? 0) * 0.35 * v * v;
-    const bowZ = (p.bowMid ?? 0) * Math.sin(v * Math.PI);
+    const sweepX = p.isScimitarFan
+      ? -0.058 * Math.sin(Math.PI * v) + 0.044 * Math.sin(2 * Math.PI * v)
+      : (p.sweepTip ?? 0) * Math.sin(v * Math.PI * 0.85) + (p.sweepTip ?? 0) * 0.35 * v * v;
+    const bowZ = p.isScimitarFan
+      ? 0.036 * Math.sin(Math.PI * v * 0.92)
+      : (p.bowMid ?? 0) * Math.sin(v * Math.PI);
     const cosT = Math.cos(twist);
     const sinT = Math.sin(twist);
 

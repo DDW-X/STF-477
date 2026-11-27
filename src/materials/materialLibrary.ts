@@ -37,7 +37,7 @@ export interface EngineMaterialLibrary {
   mgGearbox: THREE.MeshStandardMaterial;
   agbUnitDark: THREE.MeshStandardMaterial;
   oilAmberGlass: THREE.MeshPhysicalMaterial;
-  torqueStripePaint: THREE.MeshStandardMaterial;
+  torqueStripePaint: THREE.MeshBasicMaterial;
 
   // Dressings, Pipes & Fuel System
   fuelManifoldMat: THREE.MeshPhysicalMaterial;
@@ -58,13 +58,13 @@ export interface EngineMaterialLibrary {
   // Hot Section (Blackbody thermal shader injected, NO MeshPhysicalMaterial.anisotropy)
   hpcInconelBright: THREE.MeshPhysicalMaterial;
   inconelHot: THREE.MeshPhysicalMaterial;
-  flameLinerTbc: THREE.MeshPhysicalMaterial;
-  hptBladeMat: THREE.MeshPhysicalMaterial;
+  flameLinerTbc: THREE.MeshStandardMaterial;
+  hptBladeMat: THREE.MeshStandardMaterial;
   hptSerpentineMat: THREE.MeshStandardMaterial;
-  lptBladeMat: THREE.MeshPhysicalMaterial;
+  lptBladeMat: THREE.MeshStandardMaterial;
   exhaustIridescent: THREE.MeshPhysicalMaterial;
   dimpledBlanket: THREE.MeshStandardMaterial;
-  afterburnerLiner: THREE.MeshPhysicalMaterial;
+  afterburnerLiner: THREE.MeshStandardMaterial;
 
   // Shared Dynamic Uniforms
   combHeatUniforms: BlackbodyUniforms;
@@ -92,7 +92,7 @@ export interface EngineMaterialLibrary {
  * Injects physically inspired Planck blackbody thermal incandescence into hot-section PBR materials.
  */
 function injectBlackbodyIncandescence(
-  mat: THREE.MeshPhysicalMaterial,
+  mat: THREE.MeshStandardMaterial,
   uniforms: BlackbodyUniforms,
   peakTint: THREE.Color,
 ): void {
@@ -216,90 +216,94 @@ export function createMaterialLibrary(tex: ProceduralTexturePack): EngineMateria
     uPressure: { value: 0.6 },
   };
 
-  // Cold Section & Structural Metals (envMapIntensity strictly <= 0.72, ZERO anisotropy)
+  // Cold Section & Structural Metals (V11 Golden-Master Metallurgy: crisp studio reflection, ZERO anisotropy!)
+  const ENV_I = 0.86;
+
   const alPolished = reg(
     new THREE.MeshPhysicalMaterial({
-      color: 0xdbe2ec,
-      metalness: 0.94,
-      roughness: 0.17,
-      normalMap: tex.brushedNormal,
-      normalScale: new THREE.Vector2(0.18, 0.18),
-      clearcoat: 0.35,
-      clearcoatRoughness: 0.18,
-      envMapIntensity: 0.72,
+      color: 0xd8e0ea,
+      metalness: 0.93,
+      roughness: 0.14,
+      normalMap: tex.brushedAlNormal,
+      normalScale: new THREE.Vector2(0.16, 0.16),
+      envMapIntensity: 0.92,
     }),
   );
 
   const alMachined = reg(
     new THREE.MeshPhysicalMaterial({
-      color: 0xbac3d0,
-      map: tex.brushedAlbedo,
-      normalMap: tex.brushedNormal,
-      normalScale: new THREE.Vector2(0.32, 0.32),
-      roughnessMap: tex.brushedRough,
+      color: 0xbfc7d1,
+      map: tex.brushedAlAlbedo,
+      normalMap: tex.brushedAlNormal,
+      normalScale: new THREE.Vector2(0.35, 0.35),
+      roughnessMap: tex.brushedAlRough,
       metalness: 0.88,
-      roughness: 0.32,
-      envMapIntensity: 0.72,
+      roughness: 0.24,
+      envMapIntensity: 0.92,
     }),
   );
 
   const tiBlade = reg(
     new THREE.MeshPhysicalMaterial({
-      color: 0xa6b0be,
+      color: 0x9ca6b4,
       map: tex.brushedAlbedo,
+      roughnessMap: tex.brushedRough,
       normalMap: tex.brushedNormal,
-      normalScale: new THREE.Vector2(0.32, 0.32),
-      metalness: 0.84,
+      normalScale: new THREE.Vector2(0.42, 0.42),
+      metalness: 0.86,
       roughness: 0.28,
-      iridescence: 0.16,
-      iridescenceIOR: 1.45,
-      envMapIntensity: 0.72,
+      envMapIntensity: 0.88,
     }),
   );
 
   const tiCasing = reg(
     new THREE.MeshPhysicalMaterial({
-      color: 0x6f7987,
+      color: 0x8a94a2,
       map: tex.brushedAlbedo,
+      roughnessMap: tex.brushedRough,
       normalMap: tex.brushedNormal,
       normalScale: new THREE.Vector2(0.45, 0.45),
-      metalness: 0.82,
-      roughness: 0.4,
-      envMapIntensity: 0.68,
+      metalness: 0.84,
+      roughness: 0.32,
+      envMapIntensity: ENV_I,
     }),
   );
 
   const tiIntercase = reg(
     new THREE.MeshPhysicalMaterial({
-      color: 0x7b8390,
+      color: 0x767f8c,
       normalMap: tex.castGrainNormal,
+      roughnessMap: tex.castGrainRough,
       normalScale: new THREE.Vector2(0.55, 0.55),
-      metalness: 0.78,
-      roughness: 0.46,
-      envMapIntensity: 0.65,
+      metalness: 0.68,
+      roughness: 0.48,
+      envMapIntensity: ENV_I,
     }),
   );
 
+  // V11 UNIFIED SINGLE-MESH FAN BLADE MATERIAL (2x2 Carbon Twill + Flush Texture-Baked Ti-6Al-4V Leading Edge!)
   const carbonFan = reg(
     new THREE.MeshPhysicalMaterial({
-      color: 0x2c3442,
-      map: tex.carbonTwillAlbedo,
-      normalMap: tex.carbonTwillNormal,
+      color: 0xffffff,
+      map: tex.fanBladeAlbedo,
+      metalnessMap: tex.fanBladeMetalness,
+      roughnessMap: tex.fanBladeRoughness,
+      normalMap: tex.fanBladeNormal,
       normalScale: new THREE.Vector2(0.55, 0.55),
-      metalness: 0.24,
-      roughness: 0.28,
-      clearcoat: 0.65,
-      clearcoatRoughness: 0.20,
-      envMapIntensity: 0.72,
+      metalness: 1.0,
+      roughness: 1.0,
+      clearcoat: 0.78,
+      clearcoatRoughness: 0.16,
+      envMapIntensity: 0.92,
     }),
   );
 
   const tiLeadingEdge = reg(
     new THREE.MeshPhysicalMaterial({
-      color: 0xc8d2de,
-      metalness: 0.94,
-      roughness: 0.16,
-      envMapIntensity: 0.72,
+      color: 0xd4dce6,
+      metalness: 0.92,
+      roughness: 0.14,
+      envMapIntensity: 0.92,
     }),
   );
 
@@ -308,56 +312,58 @@ export function createMaterialLibrary(tex: ProceduralTexturePack): EngineMateria
       color: 0xffffff,
       map: tex.spinnerSpiralAlbedo,
       metalness: 0.18,
-      roughness: 0.36,
-      clearcoat: 0.45,
-      clearcoatRoughness: 0.24,
-      envMapIntensity: 0.65,
+      roughness: 0.38,
+      clearcoat: 0.65,
+      clearcoatRoughness: 0.22,
+      envMapIntensity: 0.76,
     }),
   );
 
   const acousticLiner = reg(
     new THREE.MeshStandardMaterial({
-      color: 0x86909e,
+      color: 0x626c7a,
       map: tex.acousticHoneycombAlbedo,
       normalMap: tex.acousticHoneycombNormal,
       normalScale: new THREE.Vector2(0.75, 0.75),
-      metalness: 0.42,
+      metalness: 0.30,
       roughness: 0.62,
-      envMapIntensity: 0.55,
+      envMapIntensity: 0.60,
     }),
   );
 
   const nacelleWhite = reg(
     new THREE.MeshPhysicalMaterial({
-      color: 0xdce2eb,
+      color: 0xffffff,
       map: tex.nacellePanelAlbedo,
       normalMap: tex.nacellePanelNormal,
-      normalScale: new THREE.Vector2(0.3, 0.3),
-      metalness: 0.12,
-      roughness: 0.28,
-      clearcoat: 0.55,
-      clearcoatRoughness: 0.22,
-      envMapIntensity: 0.72,
+      normalScale: new THREE.Vector2(0.60, 0.60),
+      roughnessMap: tex.nacellePanelRough,
+      metalnessMap: tex.nacellePanelMetal,
+      metalness: 0.50,
+      roughness: 0.34,
+      clearcoat: 0.85,
+      clearcoatRoughness: 0.14,
+      envMapIntensity: 0.90,
     }),
   );
 
   const pylonDark = reg(
     new THREE.MeshStandardMaterial({
-      color: 0x3b424d,
+      color: 0x454d58,
       normalMap: tex.brushedNormal,
-      normalScale: new THREE.Vector2(0.3, 0.3),
-      metalness: 0.68,
-      roughness: 0.44,
-      envMapIntensity: 0.62,
+      normalScale: new THREE.Vector2(0.35, 0.35),
+      metalness: 0.82,
+      roughness: 0.36,
+      envMapIntensity: ENV_I,
     }),
   );
 
   const cutCapMat = reg(
     new THREE.MeshStandardMaterial({
-      color: 0x9e2323,
-      roughness: 0.48,
-      metalness: 0.22,
-      envMapIntensity: 0.48,
+      color: 0x8b1e24,
+      roughness: 0.42,
+      metalness: 0.14,
+      envMapIntensity: 0.55,
       side: THREE.DoubleSide,
     }),
   );
@@ -370,63 +376,74 @@ export function createMaterialLibrary(tex: ProceduralTexturePack): EngineMateria
       transparent: true,
       opacity: 0.18,
       depthWrite: false,
-      envMapIntensity: 0.65,
+      envMapIntensity: 0.72,
       side: THREE.DoubleSide,
     }),
   );
 
-  // Shafts, Gears & Bearings
+  // Shafts, Gears & Bearings (V11 exact)
   const steelShaft = reg(
     new THREE.MeshPhysicalMaterial({
-      color: 0x8c97a6,
+      color: 0x6a7584,
       map: tex.brushedAlbedo,
+      roughnessMap: tex.brushedRough,
       normalMap: tex.brushedNormal,
-      normalScale: new THREE.Vector2(0.28, 0.28),
-      metalness: 0.94,
+      normalScale: new THREE.Vector2(0.35, 0.35),
+      metalness: 0.90,
       roughness: 0.24,
-      envMapIntensity: 0.72,
+      envMapIntensity: 0.92,
     }),
   );
 
   const hardenedGear = reg(
     new THREE.MeshPhysicalMaterial({
-      color: 0x9ca5b0,
+      color: 0x8a8076,
+      map: tex.brushedAlbedo,
+      roughnessMap: tex.brushedRough,
       normalMap: tex.brushedNormal,
-      normalScale: new THREE.Vector2(0.4, 0.4),
-      metalness: 0.92,
-      roughness: 0.28,
-      envMapIntensity: 0.72,
+      normalScale: new THREE.Vector2(0.35, 0.35),
+      metalness: 0.88,
+      roughness: 0.26,
+      iridescence: 0.32,
+      iridescenceIOR: 1.72,
+      envMapIntensity: 0.92,
     }),
   );
+  Object.assign(hardenedGear, {
+    iridescenceThicknessMinimum: 180,
+    iridescenceThicknessMaximum: 340,
+  });
 
   const bronzeCage = reg(
     new THREE.MeshPhysicalMaterial({
-      color: 0xc29354,
+      color: 0xb88b4e,
       metalness: 0.88,
-      roughness: 0.3,
-      envMapIntensity: 0.72,
+      roughness: 0.28,
+      envMapIntensity: ENV_I,
     }),
   );
 
   const mgGearbox = reg(
     new THREE.MeshStandardMaterial({
-      color: 0x454d58,
+      color: 0x4e5560,
       normalMap: tex.castGrainNormal,
+      roughnessMap: tex.castGrainRough,
       normalScale: new THREE.Vector2(0.65, 0.65),
-      metalness: 0.64,
-      roughness: 0.54,
-      envMapIntensity: 0.58,
+      metalness: 0.54,
+      roughness: 0.56,
+      envMapIntensity: 0.72,
     }),
   );
 
   const agbUnitDark = reg(
     new THREE.MeshStandardMaterial({
-      color: 0x2a313b,
+      color: 0x353c47,
       normalMap: tex.castGrainNormal,
+      roughnessMap: tex.castGrainRough,
       normalScale: new THREE.Vector2(0.45, 0.45),
-      metalness: 0.56,
-      roughness: 0.48,
-      envMapIntensity: 0.58,
+      metalness: 0.58,
+      roughness: 0.46,
+      envMapIntensity: 0.68,
     }),
   );
 
@@ -439,218 +456,230 @@ export function createMaterialLibrary(tex: ProceduralTexturePack): EngineMateria
       roughness: 0.14,
       transparent: true,
       opacity: 0.84,
-      envMapIntensity: 0.72,
+      envMapIntensity: 0.85,
     }),
   );
 
   const torqueStripePaint = reg(
-    new THREE.MeshStandardMaterial({
-      color: 0xe6b822,
-      roughness: 0.52,
-      metalness: 0.05,
+    new THREE.MeshBasicMaterial({
+      color: 0xe6b830,
     }),
   );
 
-  // Piping, Dressings & Fuel System
+  // Piping, Dressings & Fuel System (V11 exact)
   const fuelManifoldMat = reg(
     new THREE.MeshPhysicalMaterial({
-      color: 0xc8a464,
+      color: 0xc29c5e,
       metalness: 0.88,
-      roughness: 0.28,
-      envMapIntensity: 0.72,
+      roughness: 0.26,
+      clearcoat: 0.45,
+      clearcoatRoughness: 0.2,
+      envMapIntensity: 0.90,
     }),
   );
   injectFuelFlowPulse(fuelManifoldMat, fuelXrayUniforms);
 
   const fuelTubeXrayMat = reg(
     new THREE.MeshPhysicalMaterial({
-      color: 0xb8c3d0,
-      metalness: 0.9,
-      roughness: 0.24,
-      envMapIntensity: 0.72,
+      color: 0xbec8d4,
+      metalness: 0.90,
+      roughness: 0.22,
+      envMapIntensity: 0.92,
     }),
   );
   injectFuelFlowPulse(fuelTubeXrayMat, fuelXrayUniforms);
 
   const oilLineGold = reg(
     new THREE.MeshPhysicalMaterial({
-      color: 0xc7993c,
+      color: 0xb89652,
       metalness: 0.86,
-      roughness: 0.3,
-      envMapIntensity: 0.7,
+      roughness: 0.26,
+      clearcoat: 0.65,
+      clearcoatRoughness: 0.18,
+      envMapIntensity: 0.90,
     }),
   );
 
   const bleedDuctSilver = reg(
     new THREE.MeshPhysicalMaterial({
-      color: 0xb6c0cc,
-      normalMap: tex.brushedNormal,
+      color: 0xbfc8d4,
+      map: tex.brushedAlAlbedo,
+      normalMap: tex.brushedAlNormal,
       normalScale: new THREE.Vector2(0.35, 0.35),
-      metalness: 0.9,
-      roughness: 0.28,
-      envMapIntensity: 0.72,
+      metalness: 0.88,
+      roughness: 0.24,
+      envMapIntensity: 0.92,
     }),
   );
 
   const braidedHose = reg(
     new THREE.MeshStandardMaterial({
-      color: 0x9aa4b0,
+      color: 0xa4acb6,
       map: tex.braidedSteelAlbedo,
       normalMap: tex.braidedSteelNormal,
-      normalScale: new THREE.Vector2(0.8, 0.8),
-      metalness: 0.76,
-      roughness: 0.42,
-      envMapIntensity: 0.65,
+      normalScale: new THREE.Vector2(0.80, 0.80),
+      metalness: 0.86,
+      roughness: 0.34,
+      envMapIntensity: ENV_I,
     }),
   );
 
   const ignLeadOrange = reg(
     new THREE.MeshStandardMaterial({
       color: 0xc95424,
-      roughness: 0.44,
-      metalness: 0.25,
-      envMapIntensity: 0.52,
+      roughness: 0.40,
+      metalness: 0.28,
+      envMapIntensity: 0.62,
     }),
   );
 
   const ceramicInsulator = reg(
     new THREE.MeshPhysicalMaterial({
-      color: 0xeae5dc,
+      color: 0xedf0f4,
       metalness: 0.04,
-      roughness: 0.22,
-      clearcoat: 0.4,
-      envMapIntensity: 0.6,
+      roughness: 0.18,
+      clearcoat: 0.95,
+      clearcoatRoughness: 0.10,
+      envMapIntensity: 0.72,
     }),
   );
 
   const dataPlateMat = reg(
     new THREE.MeshStandardMaterial({
       map: tex.dataPlateAlbedo,
-      metalness: 0.45,
-      roughness: 0.4,
-      envMapIntensity: 0.6,
+      metalness: 0.65,
+      roughness: 0.28,
+      envMapIntensity: 0.78,
     }),
   );
 
   const exciterBoxMat = reg(
     new THREE.MeshStandardMaterial({
       map: tex.exciterStencilAlbedo,
-      metalness: 0.38,
-      roughness: 0.44,
-      envMapIntensity: 0.56,
+      metalness: 0.45,
+      roughness: 0.38,
+      envMapIntensity: 0.68,
     }),
   );
 
   const anodizedRed = reg(
     new THREE.MeshPhysicalMaterial({
-      color: 0xb52424,
-      metalness: 0.76,
-      roughness: 0.26,
-      clearcoat: 0.42,
-      clearcoatRoughness: 0.2,
-      envMapIntensity: 0.7,
+      color: 0x9e2626,
+      metalness: 0.56,
+      roughness: 0.28,
+      clearcoat: 0.80,
+      clearcoatRoughness: 0.15,
+      envMapIntensity: 0.82,
     }),
   );
 
   const anodizedBlue = reg(
     new THREE.MeshPhysicalMaterial({
-      color: 0x2068a8,
-      metalness: 0.76,
-      roughness: 0.26,
-      clearcoat: 0.42,
-      clearcoatRoughness: 0.2,
-      envMapIntensity: 0.7,
+      color: 0x265282,
+      metalness: 0.56,
+      roughness: 0.28,
+      clearcoat: 0.80,
+      clearcoatRoughness: 0.15,
+      envMapIntensity: 0.82,
     }),
   );
 
   const anodizedGold = reg(
     new THREE.MeshPhysicalMaterial({
-      color: 0xd4a438,
+      color: 0xb89652,
       metalness: 0.86,
-      roughness: 0.24,
-      clearcoat: 0.36,
-      clearcoatRoughness: 0.22,
-      envMapIntensity: 0.72,
+      roughness: 0.25,
+      clearcoat: 0.65,
+      clearcoatRoughness: 0.18,
+      envMapIntensity: 0.90,
     }),
   );
 
   const honeycombSeal = reg(
     new THREE.MeshStandardMaterial({
-      color: 0x2b3038,
+      color: 0x323842,
       map: tex.acousticHoneycombAlbedo,
       normalMap: tex.acousticHoneycombNormal,
-      normalScale: new THREE.Vector2(0.9, 0.9),
-      metalness: 0.62,
-      roughness: 0.64,
-      envMapIntensity: 0.5,
+      normalScale: new THREE.Vector2(0.65, 0.65),
+      metalness: 0.45,
+      roughness: 0.66,
+      envMapIntensity: 0.50,
     }),
   );
 
   const kevlarBand = reg(
     new THREE.MeshStandardMaterial({
-      color: 0xc8a94e,
+      color: 0x242932,
       map: tex.braidedSteelAlbedo,
       normalMap: tex.braidedSteelNormal,
-      normalScale: new THREE.Vector2(0.75, 0.75),
-      metalness: 0.14,
-      roughness: 0.68,
-      envMapIntensity: 0.45,
+      normalScale: new THREE.Vector2(0.65, 0.65),
+      metalness: 0.18,
+      roughness: 0.62,
+      envMapIntensity: 0.52,
     }),
   );
 
-  // Hot Section Materials (Heat-oxidation iridescence + Planck Blackbody on liners/blades)
+  // Hot Section Materials (V11 exact thin-film iridescence + Planck Blackbody on internal hot gas-path ONLY)
   const hpcInconelBright = reg(
     new THREE.MeshPhysicalMaterial({
-      color: 0x9e8c76,
+      color: 0xa6947e,
       map: tex.brushedAlbedo,
+      roughnessMap: tex.brushedRough,
       normalMap: tex.brushedNormal,
-      normalScale: new THREE.Vector2(0.36, 0.36),
-      metalness: 0.82,
-      roughness: 0.30,
-      iridescence: 0.55,
-      iridescenceIOR: 1.58,
-      envMapIntensity: 0.72,
+      normalScale: new THREE.Vector2(0.38, 0.38),
+      metalness: 0.86,
+      roughness: 0.28,
+      iridescence: 0.45,
+      iridescenceIOR: 1.65,
+      envMapIntensity: 0.90,
     }),
   );
+  Object.assign(hpcInconelBright, {
+    iridescenceThicknessMinimum: 160,
+    iridescenceThicknessMaximum: 320,
+  });
 
   const inconelHot = reg(
     new THREE.MeshPhysicalMaterial({
-      color: 0x8a7e74,
+      color: 0xffffff,
       map: tex.inconelAlbedo,
+      roughnessMap: tex.inconelRough,
       normalMap: tex.inconelNormal,
-      normalScale: new THREE.Vector2(0.46, 0.46),
-      metalness: 0.85,
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      metalness: 0.88,
       roughness: 0.32,
-      iridescence: 0.42,
-      iridescenceIOR: 1.6,
-      envMapIntensity: 0.72,
+      iridescence: 0.55,
+      iridescenceIOR: 1.75,
+      envMapIntensity: 0.92,
     }),
   );
+  Object.assign(inconelHot, {
+    iridescenceThicknessMinimum: 180,
+    iridescenceThicknessMaximum: 420,
+  });
 
   const flameLinerTbc = reg(
-    new THREE.MeshPhysicalMaterial({
-      color: 0xb2a696,
+    new THREE.MeshStandardMaterial({
+      color: 0xc8c0b4,
       map: tex.flameLinerTbcAlbedo,
       normalMap: tex.flameLinerTbcNormal,
-      normalScale: new THREE.Vector2(0.82, 0.82),
-      metalness: 0.34,
-      roughness: 0.58,
-      envMapIntensity: 0.56,
+      normalScale: new THREE.Vector2(0.65, 0.65),
+      metalness: 0.16,
+      roughness: 0.66,
+      envMapIntensity: 0.60,
     }),
   );
   injectBlackbodyIncandescence(flameLinerTbc, combHeatUniforms, new THREE.Color(1.0, 0.86, 0.72));
 
   const hptBladeMat = reg(
-    new THREE.MeshPhysicalMaterial({
-      color: 0xa69888,
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
       map: tex.filmCooledAlbedo,
       normalMap: tex.filmCooledNormal,
-      normalScale: new THREE.Vector2(0.9, 0.9),
-      metalness: 0.82,
-      roughness: 0.34,
-      iridescence: 0.32,
-      iridescenceIOR: 1.55,
-      envMapIntensity: 0.7,
+      normalScale: new THREE.Vector2(0.85, 0.85),
+      metalness: 0.80,
+      roughness: 0.32,
+      envMapIntensity: 0.88,
     }),
   );
   injectBlackbodyIncandescence(hptBladeMat, hptHeatUniforms, new THREE.Color(1.0, 0.88, 0.76));
@@ -666,60 +695,60 @@ export function createMaterialLibrary(tex: ProceduralTexturePack): EngineMateria
   );
 
   const lptBladeMat = reg(
-    new THREE.MeshPhysicalMaterial({
-      color: 0x86817f,
-      map: tex.inconelAlbedo,
-      normalMap: tex.inconelNormal,
-      normalScale: new THREE.Vector2(0.45, 0.45),
-      metalness: 0.86,
-      roughness: 0.36,
-      iridescence: 0.28,
-      iridescenceIOR: 1.5,
-      envMapIntensity: 0.7,
+    new THREE.MeshStandardMaterial({
+      color: 0x8a8279,
+      map: tex.brushedAlbedo,
+      roughnessMap: tex.brushedRough,
+      normalMap: tex.brushedNormal,
+      normalScale: new THREE.Vector2(0.42, 0.42),
+      metalness: 0.84,
+      roughness: 0.34,
+      envMapIntensity: 0.88,
     }),
   );
   injectBlackbodyIncandescence(lptBladeMat, lptHeatUniforms, new THREE.Color(1.0, 0.8, 0.65));
 
   const exhaustIridescent = reg(
     new THREE.MeshPhysicalMaterial({
-      color: 0x767882,
+      color: 0x747884,
       map: tex.inconelAlbedo,
+      roughnessMap: tex.inconelRough,
       normalMap: tex.inconelNormal,
-      normalScale: new THREE.Vector2(0.48, 0.48),
+      normalScale: new THREE.Vector2(0.45, 0.45),
       metalness: 0.88,
       roughness: 0.30,
-      iridescence: 0.38,
-      iridescenceIOR: 1.38,
-      envMapIntensity: 0.72,
+      iridescence: 0.42,
+      iridescenceIOR: 1.44,
+      envMapIntensity: 0.92,
     }),
   );
   Object.assign(exhaustIridescent, {
     iridescenceThicknessMinimum: 140,
-    iridescenceThicknessMaximum: 290,
+    iridescenceThicknessMaximum: 295,
   });
   injectBlackbodyIncandescence(exhaustIridescent, nozzleHeatUniforms, new THREE.Color(1.0, 0.76, 0.56));
 
   const dimpledBlanket = reg(
     new THREE.MeshStandardMaterial({
-      color: 0xa2a8b2,
+      color: 0x989fa8,
       map: tex.dimpledBlanketAlbedo,
       normalMap: tex.dimpledBlanketNormal,
       normalScale: new THREE.Vector2(0.85, 0.85),
       metalness: 0.78,
       roughness: 0.38,
-      envMapIntensity: 0.66,
+      envMapIntensity: ENV_I,
     }),
   );
 
   const afterburnerLiner = reg(
-    new THREE.MeshPhysicalMaterial({
-      color: 0x5c5755,
-      map: tex.flameLinerTbcAlbedo,
-      normalMap: tex.flameLinerTbcNormal,
-      normalScale: new THREE.Vector2(0.7, 0.7),
-      metalness: 0.62,
-      roughness: 0.48,
-      envMapIntensity: 0.56,
+    new THREE.MeshStandardMaterial({
+      color: 0x675f58,
+      map: tex.flameLinerOuterAlbedo,
+      normalMap: tex.flameLinerOuterNormal,
+      normalScale: new THREE.Vector2(0.70, 0.70),
+      metalness: 0.76,
+      roughness: 0.44,
+      envMapIntensity: 0.72,
     }),
   );
   injectBlackbodyIncandescence(afterburnerLiner, nozzleHeatUniforms, new THREE.Color(1.0, 0.82, 0.6));
